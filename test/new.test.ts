@@ -100,6 +100,18 @@ test('only folders that chats use, and that still exist, are offered', async () 
   assert.deepEqual(body.folders.map((f: any) => [f.name, f.path]), [['shop', shop]])
 })
 
+test('a worktree is offered as its project', async () => {
+  const site = join(root, 'site')
+  const worktree = join(site, '.claude', 'worktrees', 'brave-otter')
+  mkdirSync(worktree, { recursive: true })
+  oldChat(worktree)
+  await index.refresh()
+  const { body } = await call('/api/folders')
+  assert.deepEqual(body.folders.map((f: any) => f.path).sort(), [shop, site].sort())
+  const chat = index.folders().length && (await index.refresh()).find(c => c.path === worktree)
+  assert.ok(chat && chat.folder === 'site' && chat.project === site)
+})
+
 test('a new chat is there at once, streams, and can be gone on with', async () => {
   const chat = randomUUID()
   const id = randomUUID()

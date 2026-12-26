@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
+import { projectOf } from '../src/server/chats'
 import { cleanPrompt, parseLine } from '../src/server/parse'
 import { Follower, readImage, readLine, readPage } from '../src/server/transcript'
-import type { Item } from '../src/shared/types'
-import { openQuestion, readAnswer, toRows } from '../src/web/rows'
+import type { Chat, Item } from '../src/shared/types'
+import { openQuestion, readAnswer, toProjects, toRows } from '../src/web/rows'
 import { bookkeeping, calls, picture, prompt, queued, returns, says, toText, withImages } from './lines'
 
 const dir = mkdtempSync(join(tmpdir(), 'phone-t-'))
@@ -208,4 +209,24 @@ test('answers are matched to their options', () => {
   assert.deepEqual(readAnswer(q(false, 'Red', 'Blue'), 'Red, but dark'), { picked: [], own: 'Red, but dark' })
   assert.deepEqual(readAnswer(q(true, 'A', 'A, B', 'C'), 'A, B, C'), { picked: ['A, B', 'C'], own: '' })
   assert.deepEqual(readAnswer(q(true, 'Small', 'Large'), 'Large, and $& more'), { picked: ['Large'], own: 'and $& more' })
+})
+
+test('a worktree belongs to its project', () => {
+  assert.equal(projectOf('C:\\code\\shop\\.claude\\worktrees\\brave-otter'), 'C:\\code\\shop')
+  assert.equal(projectOf('/home/x/shop/.claude/worktrees/a/src'), '/home/x/shop')
+  for (const path of ['C:\\code\\shop', 'C:\\code\\worktrees\\a', '']) assert.equal(projectOf(path), path)
+})
+
+test('chats are sorted into projects', () => {
+  const chat = (id: string, project: string, at: number, state: Chat['state'] = 'closed'): Chat => ({ id, title: id, folder: project.split('\\').at(-1)!, project, path: project, at, state, isPhone: false })
+  const projects = toProjects([
+    chat('a', 'C:\\code\\shop', 1), chat('b', 'c:\\Code\\Shop', 9), chat('c', 'C:\\code\\shop', 5, 'working'),
+    chat('d', 'C:\\old\\shop', 2, 'waiting'), chat('e', 'C:\\code\\api', 20),
+  ])
+  // One that needs an answer comes first, then the latest.
+  assert.deepEqual(projects.map(p => [p.name, p.hint, p.state, p.chats.map(c => c.id)]), [
+    ['shop', 'in old', 'waiting', ['d']],
+    ['api', undefined, 'closed', ['e']],
+    ['Shop', 'in Code', 'working', ['c', 'b', 'a']],
+  ])
 })

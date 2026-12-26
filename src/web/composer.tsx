@@ -38,7 +38,7 @@ export function moveSent(from: string, to: string, message: Message) {
   write(to, { draft: '', sent: [message] })
 }
 
-export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false, hint = 'Message', deliver = m => sendMessage(chat, m) }: {
+export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false, hint = 'Reply to Claude', deliver = m => sendMessage(chat, m) }: {
   chat: string
   run: RunView | null
   shownIds: Set<string | undefined>
@@ -156,22 +156,24 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
   return (
     <div class="composer">
       <p class="error" aria-live="polite">{shownError}</p>
-      <Attachments of={attached} isLocked={isSending} />
       {isNew && attached.items.length > 0 && text.trim() === '' && <p class="sub">Write a few words to start the chat.</p>}
-      <button class="model" disabled={isRunning || isSending || !isOnline} aria-label={`Model and effort: ${describe(now, pick)}`} onClick={() => setPicking(true)}>
-        <span>{describe(now, pick)}</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
-      </button>
       <div class="compose">
+        <Attachments of={attached} isLocked={isSending} />
         <input ref={picker} type="file" multiple hidden onChange={e => { attached.add(e.currentTarget.files ?? []); e.currentTarget.value = '' }} />
-        <button class="add" aria-label="Attach photos or files" disabled={isSending || !isOnline} onClick={() => picker.current?.click()}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>
         <textarea ref={box} rows={1} placeholder={isRunning ? 'Add a message for after this' : hint} aria-label="Message"
           value={text} readOnly={isSending} onInput={e => { edit(e.currentTarget.value); setError('') }} onKeyDown={onKey} onPaste={onPaste} />
+        <div class="compose-tools">
+        <button class="add" aria-label="Attach photos or files" disabled={isSending || !isOnline} onClick={() => picker.current?.click()}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>
+        <button class="model" disabled={isRunning || isSending || !isOnline} aria-label={`Model and effort: ${describe(now, pick)}`} onClick={() => setPicking(true)}>
+          <span>{describe(now, pick)}</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
+        </button>
         {(!isEmpty || !isRunning) && (
           <button class="send" aria-label="Send" onClick={send} disabled={!canSend}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5" /></svg>
           </button>
         )}
         {isRunning && <button class="stop" onClick={stop} disabled={run.state === 'stopping'}>Stop</button>}
+        </div>
       </div>
       {isPicking && <ModelSheet now={now} pick={pick} onPick={choose} onClose={() => setPicking(false)} />}
     </div>

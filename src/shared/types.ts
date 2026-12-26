@@ -5,7 +5,10 @@ export type ChatState = 'working' | 'waiting' | 'open' | 'closed'
 export type Chat = {
   id: string
   title: string
+  // The project's name and place. `path` is where the chat itself runs: the
+  // same, or a worktree of it.
   folder: string
+  project: string
   path: string
   at: number
   state: ChatState

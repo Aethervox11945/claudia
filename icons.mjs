@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib'
 
 // The home screen icons, drawn from the same shape as icon.svg (512 units wide).
-const GREEN = [0x0f, 0x6b, 0x5c]
+const CLAY = [0xbf, 0x5b, 0x38]
 
 // Distance to the edge of a rounded box, below zero inside.
 function box(x, y, left, top, right, bottom, r) {
@@ -57,6 +57,6 @@ export function icon(size, isFull) {
     const x = (column + 0.5) * unit
     const y = (row + 0.5) * unit
     const white = cover(Math.min(box(x, y, 120, 168, 392, 336, 28), tail(x, y)))
-    return [...GREEN.map(c => Math.round(c + (255 - c) * white)), isFull ? 255 : Math.round(255 * cover(box(x, y, 0, 0, 512, 512, 112)))]
+    return [...CLAY.map(c => Math.round(c + (255 - c) * white)), isFull ? 255 : Math.round(255 * cover(box(x, y, 0, 0, 512, 512, 112)))]
   })
 }

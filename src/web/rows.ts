@@ -1,4 +1,4 @@
-import type { Cut, Item, Question } from '../shared/types'
+import type { Chat, ChatState, Cut, Item, Question } from '../shared/types'
 
 export type Tool = Extract<Item, { k: 'tool' }>
 export type Result = Extract<Item, { k: 'result' }>
@@ -89,6 +89,42 @@ export function summarize(calls: Call[]): string {
   const text = parts.join(', ')
 
   return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+export type Project = {
+  key: string
+  name: string
+  // The folder it is in, where two projects have the same name.
+  hint?: string
+  path: string
+  at: number
+  // The most pressing state of its chats.
+  state: ChatState
+  chats: Chat[]
+}
+
+const URGENCY: Record<ChatState, number> = { waiting: 0, working: 1, open: 2, closed: 3 }
+
+// Chats in their projects: what needs an answer first, then the latest.
+export function toProjects(chats: Chat[]): Project[] {
+  const found = new Map<string, Chat[]>()
+  for (const chat of chats) {
+    // Windows doesn't tell upper from lower case.
+    const key = /^[a-z]:|\\/i.test(chat.project) ? chat.project.toLowerCase().replace(/[\\/]+/g, '\\') : chat.project
+    const known = found.get(key)
+    if (known) known.push(chat)
+    else found.set(key, [chat])
+  }
+  const projects = [...found].map(([key, all]): Project => {
+    const latest = all.reduce((a, b) => (b.at > a.at ? b : a))
+    all.sort((a, b) => URGENCY[a.state] - URGENCY[b.state] || b.at - a.at)
+    return { key, name: latest.folder || 'No folder', path: latest.project, at: latest.at, state: all[0]!.state, chats: all }
+  })
+  const names = new Map<string, number>()
+  for (const { name } of projects) names.set(name.toLowerCase(), (names.get(name.toLowerCase()) ?? 0) + 1)
+  for (const p of projects) if (names.get(p.name.toLowerCase())! > 1) p.hint = `in ${p.path.split(/[\\/]/).filter(Boolean).at(-2) ?? p.path}`
+
+  return projects.sort((a, b) => Number(b.state === 'waiting') - Number(a.state === 'waiting') || b.at - a.at)
 }
 
 export function whenText(at: number, now = Date.now()): string {

@@ -7,10 +7,15 @@ import { newId } from './ids'
 const DRAFT = 'new'
 const NONE = new Set<string | undefined>()
 
+// The project whose + was tapped.
+let wanted: string | undefined
+export const startIn = (path: string | undefined) => void (wanted = path)
+
 export function NewChat({ isOnline }: { isOnline: boolean }) {
   const [folders, setFolders] = useState<Folder[]>()
   const [folder, setFolder] = useState<Folder>()
   const [error, setError] = useState('')
+  const [isGone, setGone] = useState(false)
   // A message that is sent again must begin the same chat again.
   const chats = useRef(new Map<string, string>()).current
 
@@ -19,7 +24,10 @@ export function NewChat({ isOnline }: { isOnline: boolean }) {
     try {
       const found = await loadFolders()
       setFolders(found)
-      setFolder(old => found.find(f => f.path === old?.path) ?? found[0])
+      const path = wanted?.toLowerCase()
+      setFolder(old => found.find(f => f.path === old?.path) ?? (path ? found.find(f => f.path.toLowerCase() === path) : found[0]))
+      // Never quietly somewhere else than asked for.
+      if (path && found.length > 0 && !found.some(f => f.path.toLowerCase() === path)) setGone(true)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Can't reach your PC.")
     }
@@ -39,14 +47,15 @@ export function NewChat({ isOnline }: { isOnline: boolean }) {
       {!isOnline && <p class="offline" role="status">Can't reach your PC. Trying again.</p>}
       <main class="scroll folders">
         {error && <div><p>{error}</p><button class="button" onClick={() => void load()}>Try again</button></div>}
-        {!folders && !error && <p class="sub late">Loading folders</p>}
+        {!folders && !error && <p class="sub late">Loading projects</p>}
         {folders?.length === 0 && <p>No project folders yet. Start Claude Code in one on your PC, and it shows up here.</p>}
         {folders && folders.length > 0 && (
           <fieldset>
-            <legend>Claude works in this folder on your PC</legend>
+            <legend>Which project?</legend>
+            {isGone && !folder && <p class="error">That project's folder is no longer on your PC. Choose another one.</p>}
             {folders.map(f => (
               <label class="option" key={f.path}>
-                <input type="radio" name="folder" checked={f.path === folder?.path} onChange={() => setFolder(f)} />
+                <input type="radio" name="folder" checked={f.path === folder?.path} ref={el => { if (el && f.path.toLowerCase() === wanted?.toLowerCase()) { startIn(undefined); el.closest('label')!.scrollIntoView({ block: 'center' }) } }} onChange={() => setFolder(f)} />
                 <span>{f.name}<span class="sub">{f.path}</span></span>
               </label>
             ))}

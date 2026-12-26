@@ -63,6 +63,9 @@ export type FreshChat = { path: string; title: string; at: number }
 
 const nameOfFolder = (path: string) => basename(path.replace(/[\\/]+$/, '')) || path
 
+// Claude Code makes worktrees for single tasks inside the project they are for.
+export const projectOf = (path: string) => /^(.+?)[\\/]\.claude[\\/]worktrees[\\/]/.exec(path)?.[1] ?? path
+
 function isFolder(path: string) {
   try {
     return statSync(path).isDirectory()
@@ -89,7 +92,7 @@ export class ChatIndex {
   // Where a new chat may start, latest used first.
   folders(): Folder[] {
     const found = new Map<string, Folder>()
-    for (const { path, at } of this.chats.values()) {
+    for (const { project: path, at } of this.chats.values()) {
       if (!path) continue
       const key = process.platform === 'win32' ? path.toLowerCase().replace(/[\\/]+/g, '\\') : path
       const known = found.get(key)
@@ -163,7 +166,8 @@ export class ChatIndex {
       this.chats.set(id, {
         id,
         title: (info.customTitle ?? info.summary).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled chat',
-        folder: nameOfFolder(path),
+        folder: nameOfFolder(projectOf(path)),
+        project: projectOf(path),
         path,
         at: Math.round(info.lastModified || mtime),
         state: phone ?? states.get(id) ?? 'closed',
@@ -173,7 +177,7 @@ export class ChatIndex {
 
     for (const [id, { path, title, at }] of this.phone?.fresh ?? []) {
       if (this.chats.has(id)) this.phone!.fresh.delete(id)
-      else this.chats.set(id, { id, title, folder: nameOfFolder(path), path, at, state: this.phone!.stateOf(id) ?? 'closed', isPhone: this.phone!.stateOf(id) !== undefined })
+      else this.chats.set(id, { id, title, folder: nameOfFolder(projectOf(path)), project: projectOf(path), path, at, state: this.phone!.stateOf(id) ?? 'closed', isPhone: this.phone!.stateOf(id) !== undefined })
     }
 
     return [...this.chats.values()].sort((a, b) => b.at - a.at)

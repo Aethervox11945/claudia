@@ -93,6 +93,7 @@ const askedRows = [
 ]
 chat('Thumbnails for uploads', 'storefront', 3, askedRows)
 chat('Thumbnails, asked on the PC', 'storefront', 2, askedRows, 'waiting')
+for (const [i, [title, name]] of [['Try the new checkout', 'brave-otter-1a2b'], ['Fix flaky cart test', 'calm-heron-3c4d'], ['Sketch a dark theme', 'quick-lynx-5e6f']].entries()) chat(title!, `storefront/.claude/worktrees/${name}`, 40 + i * 300, [prompt('Hi'), says('Hello.')])
 chat('Release notes draft', 'docs-site', 130, [prompt('Draft the release notes'), says('Here is a first draft.')], 'idle')
 const long: object[] = []
 for (let i = 1; i <= 400; i++) long.push(prompt(`Question ${i}`), says(`Answer ${i}. ${'This one explains a little more. '.repeat(i % 7)}`))
