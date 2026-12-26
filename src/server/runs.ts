@@ -7,7 +7,7 @@ import type { EffortLevel, PermissionResult, Query, SDKUserMessage } from '@anth
 import type { Ask, ChatState, Choice, Partial, RunView, Sent } from '../shared/types'
 import { forThisRun, toAsk } from './asks'
 import { configDir, markLeftOver, readRunning } from './chats'
-import type { ChatIndex, PhoneRuns } from './chats'
+import type { ChatIndex, FreshChat, PhoneRuns } from './chats'
 import { closeSession } from './close'
 import type { Closed } from './close'
 import type { Json } from './parse'
@@ -73,6 +73,7 @@ export function isSignedIn(): boolean {
 
 export class Runs implements PhoneRuns {
   private runs = new Map<string, Run>()
+  readonly fresh = new Map<string, FreshChat>()
   private failed = new Map<string, { error: string; unsent: string[] }>()
   private pids = new Set<number>()
   // Messages already taken, so a retry over a bad line can't send one twice.
@@ -140,6 +141,23 @@ export class Runs implements PhoneRuns {
     }
   }
 
+  // Starts a chat, under an id the phone chose: sent again, it is still one.
+  async begin(chat: string, folder: string, id: string, text: string): Promise<void> {
+    await this.index.refresh()
+    if (!this.fresh.has(chat)) {
+      if (this.index.pathOf(chat)) return
+      const known = this.index.folders().find(f => f.path === folder)
+      if (!known) throw new RunRefusal('That folder is no longer on the PC, or no chat has used it yet.')
+      this.fresh.set(chat, { path: known.path, title: text.replace(/\s+/g, ' ').trim().slice(0, 120), at: Date.now() })
+    }
+    try {
+      await this.send(chat, id, text)
+    } catch (e) {
+      if (!this.runs.has(chat)) this.fresh.delete(chat)
+      throw e
+    }
+  }
+
   async send(chat: string, id: string, text: string): Promise<void> {
     if (this.taken.has(id)) return
     if (this.isSwitching) throw new RunRefusal('Accounts are being switched. Send it again in a moment.')
@@ -168,7 +186,7 @@ export class Runs implements PhoneRuns {
     this.runs.set(chat, run)
     try {
       const { cwd, path } = await this.check(chat)
-      const settings = await lastSettings(path)
+      const settings = path === undefined ? undefined : await lastSettings(path)
       if (run.isStopping) throw new RunRefusal('Stopped before it was sent.')
       this.failed.delete(chat)
       this.start(chat, run, cwd, settings)
@@ -222,10 +240,14 @@ export class Runs implements PhoneRuns {
     this.failed.delete(chat)
   }
 
-  private async check(chat: string) {
-    const path = this.index.pathOf(chat)
-    const known = this.index.get(chat)
-    if (!path || !known) throw new RunRefusal('This chat is no longer on the PC.')
+  // No `path` means that the chat is still to be made.
+  private async check(chat: string): Promise<{ cwd: string; path?: string }> {
+    // It may have been written down since.
+    if (this.fresh.has(chat)) await this.index.refresh()
+    const isFresh = this.fresh.has(chat)
+    const path = isFresh ? undefined : this.index.pathOf(chat)
+    const known = this.index.get(chat) ?? this.fresh.get(chat)
+    if ((!path && !isFresh) || !known) throw new RunRefusal('This chat is no longer on the PC.')
     if ((await this.sessionsOnPc(chat)).length > 0) throw new RunRefusal('This chat is open on your PC. Take it over to go on from here.')
     if (!known.path || !existsSync(known.path)) throw new RunRefusal(`The folder ${known.path || 'of this chat'} is no longer on the PC.`)
     if (!this.hasLogin()) throw new RunRefusal("Claude Code isn't signed in on your PC. In Claude Account Switcher, choose Add account for the CLI.")
@@ -233,7 +255,7 @@ export class Runs implements PhoneRuns {
     return { cwd: known.path, path }
   }
 
-  private start(chat: string, run: Run, cwd: string, last: { model?: string; effort?: string; mode?: string }) {
+  private start(chat: string, run: Run, cwd: string, last: { model?: string; effort?: string; mode?: string } | undefined) {
     const first = run.messages[0]!
     async function* prompts(): AsyncGenerator<SDKUserMessage> {
       let next: Sent | undefined = first
@@ -246,16 +268,16 @@ export class Runs implements PhoneRuns {
       prompt: prompts(),
       options: {
         cwd,
-        resume: chat,
+        ...(last ? { resume: chat } : { sessionId: chat }),
         env: this.env(),
         includePartialMessages: true,
         systemPrompt: { type: 'preset', preset: 'claude_code' },
         settingSources: ['user', 'project', 'local'],
         // A chat left in plan mode stays there. Any other mode asks: what was
         // fine to leave unasked at the PC isn't from afar.
-        permissionMode: last.mode === 'plan' ? 'plan' : 'default',
-        ...(last.model ? { model: last.model } : {}),
-        ...(last.effort && EFFORTS.includes(last.effort) ? { effort: last.effort as EffortLevel } : {}),
+        permissionMode: last?.mode === 'plan' ? 'plan' : 'default',
+        ...(last?.model ? { model: last.model } : {}),
+        ...(last?.effort && EFFORTS.includes(last.effort) ? { effort: last.effort as EffortLevel } : {}),
         canUseTool: (name, input, about) => this.ask(chat, run, name, input, about),
         spawnClaudeCodeProcess: o => {
           const child = spawn(o.command, o.args, { cwd: o.cwd, env: o.env as NodeJS.ProcessEnv, signal: o.signal, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })

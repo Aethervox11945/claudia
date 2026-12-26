@@ -89,3 +89,6 @@ export type Account = {
   // `app-only`: saved for the Claude app, with no CLI login to switch to.
   state: 'current' | 'saved' | 'expired' | 'app-only'
 }
+
+// A project folder that some chat already uses.
+export type Folder = { path: string; name: string; at: number }

@@ -1,4 +1,4 @@
-import type { Account, Append, Chat, Choice, Delta, Item, Page, RunChange } from '../shared/types'
+import type { Account, Append, Chat, Choice, Delta, Folder, Item, Page, RunChange } from '../shared/types'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -27,6 +27,10 @@ export const loadAccounts = () => call<{ accounts: Account[] }>('/api/accounts')
 export const switchAccount = (id: string) => post('/api/accounts/switch', { id })
 
 export const sendMessage = (chat: string, id: string, text: string) => post(`/api/chats/${chat}/send`, { id, text })
+
+export const loadFolders = () => call<{ folders: Folder[] }>('/api/folders').then(f => f.folders)
+
+export const beginChat = (chat: string, folder: string, id: string, text: string) => post('/api/chats', { chat, folder, id, text })
 
 export const stopRun = (chat: string) => post(`/api/chats/${chat}/stop`, {})
 

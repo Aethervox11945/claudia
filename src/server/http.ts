@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib'
 
 import type { Auth } from './auth'
 import type { ChatIndex } from './chats'
+import type { Page } from '../shared/types'
 import { AccountError } from './accounts'
 import type { Accounts } from './accounts'
 import type { Live } from './live'
@@ -28,6 +29,14 @@ export type Options = {
 const COOKIE = 'claude_phone'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_MESSAGE = 100_000
+
+function checkMessage(id: unknown, text: unknown) {
+  if (typeof id !== 'string' || !UUID.test(id)) throw new Refusal(400, 'Bad message id.')
+  if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_MESSAGE) throw new Refusal(400, 'The message is empty or too long.')
+
+  return { id, text }
+}
+
 const YEAR = 365 * 24 * 3600
 
 const TYPES: Record<string, string> = {
@@ -150,16 +159,22 @@ export function createHelper({ auth, index, live, runs, accounts, webDir, port, 
       json(req, res, 200, { ok: true })
       return
     }
+    if (req.method === 'POST' && url.pathname === '/api/chats') {
+      const { chat, folder, id, text } = await readBody(req)
+      if (typeof chat !== 'string' || !UUID.test(chat)) throw new Refusal(400, 'Bad chat id.')
+      const message = checkMessage(id, text)
+      await runs.begin(chat, String(folder), message.id, message.text)
+      json(req, res, 200, { ok: true })
+      return
+    }
     if (!isRead) {
       const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|stop|answer|take)$/.exec(url.pathname) ?? []
       if (req.method !== 'POST' || !chat || !act) throw new Refusal(404, 'Not found.')
       const body = await readBody(req)
       if (!index.pathOf(chat)) await index.refresh()
-      if (!index.pathOf(chat)) throw new Refusal(404, 'This chat is no longer on the PC.')
+      if (!index.get(chat)) throw new Refusal(404, 'This chat is no longer on the PC.')
       if (act === 'send') {
-        const { id, text } = body
-        if (typeof id !== 'string' || !UUID.test(id)) throw new Refusal(400, 'Bad message id.')
-        if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_MESSAGE) throw new Refusal(400, 'The message is empty or too long.')
+        const { id, text } = checkMessage(body.id, body.text)
         await runs.send(chat, id, text)
       } else if (act === 'stop') {
         await runs.stop(chat)
@@ -176,6 +191,12 @@ export function createHelper({ auth, index, live, runs, accounts, webDir, port, 
 
     if (url.pathname === '/api/accounts') {
       json(req, res, 200, { accounts: await accounts.list() })
+      return
+    }
+
+    if (url.pathname === '/api/folders') {
+      await index.refresh()
+      json(req, res, 200, { folders: index.folders() })
       return
     }
 
@@ -199,6 +220,11 @@ export function createHelper({ auth, index, live, runs, accounts, webDir, port, 
     if (id && what) {
       if (!index.pathOf(id)) await index.refresh()
       const path = index.pathOf(id)
+      if (!path && what === 'messages' && index.get(id)) {
+        const page: Page = { items: [], cuts: [], start: 0, end: 0, more: false }
+        json(req, res, 200, page)
+        return
+      }
       if (!path) throw new Refusal(404, 'This chat is no longer on the PC.')
       const param = (name: string) => {
         const text = url.searchParams.get(name)

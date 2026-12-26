@@ -6,9 +6,11 @@ import { ApiError, checkPaired, Connection, pair } from './api'
 import { ChatView } from './chat'
 import type { ChatHooks } from './chat'
 import { List } from './list'
+import { NewChat } from './new'
 
-const ACCOUNTS = 'accounts'
-const screenInUrl = () => (location.hash === '#/accounts' ? ACCOUNTS : chatInUrl())
+// Screens other than a chat.
+const SCREENS = ['accounts', 'new']
+const screenInUrl = () => SCREENS.find(s => location.hash === `#/${s}`) ?? chatInUrl()
 
 const chatInUrl = () => /^#\/chat\/([\w-]+)$/.exec(location.hash)?.[1]
 
@@ -83,7 +85,7 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
       setOpen(id)
     }
     addEventListener('hashchange', onHash)
-    if (!open || open === ACCOUNTS) connection.open()
+    if (!open || SCREENS.includes(open)) connection.open()
     return () => {
       removeEventListener('hashchange', onHash)
       connection.close()
@@ -94,8 +96,9 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
   return (
     <>
       <div class="screen" inert={open !== undefined}><List chats={chats} isOnline={isOnline} /></div>
-      {open === ACCOUNTS && <div class="screen over"><Accounts isOnline={isOnline} isRunning={[...(chats?.values() ?? [])].some(c => c.isPhone)} /></div>}
-      {open && open !== ACCOUNTS && <div class="screen over" key={open}><ChatView id={open} chat={chats?.get(open)} isOnline={isOnline} connection={connection} hooks={hooks} /></div>}
+      {open === 'new' && <div class="screen over"><NewChat isOnline={isOnline} /></div>}
+      {open === 'accounts' && <div class="screen over"><Accounts isOnline={isOnline} isRunning={[...(chats?.values() ?? [])].some(c => c.isPhone)} /></div>}
+      {open && !SCREENS.includes(open) && <div class="screen over" key={open}><ChatView id={open} chat={chats?.get(open)} isOnline={isOnline} connection={connection} hooks={hooks} /></div>}
     </>
   )
 }

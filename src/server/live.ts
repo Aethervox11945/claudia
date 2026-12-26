@@ -9,7 +9,7 @@ const LIST_EVERY = 1500
 const CHAT_EVERY = 500
 const HEARTBEAT = 20_000
 
-type Client = { res: ServerResponse; device: string; seen: Map<string, string>; follower?: Follower; chat?: string; isReading: boolean }
+type Client = { res: ServerResponse; device: string; seen: Map<string, string>; follower?: Follower; chat?: string; from: number; isWaiting: boolean; isReading: boolean }
 
 // Pushes changes to the phones that are watching. With none, it does nothing.
 export class Live {
@@ -41,7 +41,7 @@ export class Live {
   }
 
   async add(res: ServerResponse, device: string, chat: string | undefined, from: number) {
-    const client: Client = { res, device, seen: new Map(), isReading: false }
+    const client: Client = { res, device, seen: new Map(), from, isWaiting: false, isReading: false }
     res.on('close', () => this.drop(client))
     const list = await this.index.refresh()
     if (res.destroyed) return
@@ -49,6 +49,10 @@ export class Live {
     if (chat !== undefined && path !== undefined) {
       client.chat = chat
       client.follower = new Follower(path, from)
+    } else if (chat !== undefined && this.index.get(chat)) {
+      // Just begun: its file is still to come.
+      client.chat = chat
+      client.isWaiting = true
     }
     this.clients.add(client)
     this.sendList(client, list, true)
@@ -108,10 +112,17 @@ export class Live {
 
   private async tickChat(client: Client) {
     // A phone on a slow line gets the rest once it has taken this in.
-    if (!client.follower || client.isReading || client.res.writableNeedDrain) return
+    if ((!client.follower && !client.isWaiting) || client.isReading || client.res.writableNeedDrain) return
     client.isReading = true
     try {
-      for (;;) {
+      if (client.isWaiting) {
+        await this.index.refresh()
+        const path = this.index.pathOf(client.chat!)
+        if (path === undefined) return
+        client.follower = new Follower(path, client.from)
+        client.isWaiting = false
+      }
+      while (client.follower) {
         const next = await client.follower.next()
         if (next === undefined) {
           this.send(client, 'reset', { chat: client.chat })

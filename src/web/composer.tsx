@@ -3,7 +3,8 @@ import type { RunView } from '../shared/types'
 import { ApiError, sendMessage, stopRun } from './api'
 
 // Drafts and sent messages outlive a reload, per chat.
-type Saved = { draft: string; sent: { id: string; text: string }[] }
+export type Message = { id: string; text: string }
+type Saved = { draft: string; sent: Message[] }
 
 const keyOf = (chat: string) => `chat:${chat}`
 
@@ -26,8 +27,14 @@ function write(chat: string, saved: Saved) {
   }
 }
 
+// A draft that began a chat belongs to that chat from then on.
+export function moveSent(from: string, to: string, message: Message) {
+  write(from, { draft: '', sent: [] })
+  write(to, { draft: '', sent: [message] })
+}
+
 // Not randomUUID(), which plain http pages lack.
-function newId() {
+export function newId() {
   const b = crypto.getRandomValues(new Uint8Array(16))
   b[6] = (b[6]! & 15) | 64
   b[8] = (b[8]! & 63) | 128
@@ -35,12 +42,14 @@ function newId() {
   return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5')
 }
 
-export function Composer({ chat, run, shownIds, isOnline, onSent }: {
+export function Composer({ chat, run, shownIds, isOnline, onSent, hint = 'Message', deliver = m => sendMessage(chat, m.id, m.text) }: {
   chat: string
   run: RunView | null
   shownIds: Set<string | undefined>
   isOnline: boolean
-  onSent: () => void
+  onSent: (message: Message) => void
+  hint?: string
+  deliver?: (message: Message) => Promise<unknown>
 }) {
   const [text, setText] = useState(() => read(chat).draft)
   const [error, setError] = useState('')
@@ -84,11 +93,11 @@ export function Composer({ chat, run, shownIds, isOnline, onSent }: {
     // Saved before it goes: the answer may never reach a phone that sleeps.
     write(chat, { draft: text, sent: [...read(chat).sent.filter(m => m.id !== message.id), message].slice(-20) })
     try {
-      await sendMessage(chat, message.id, value)
+      await deliver(message)
       attempt.current = undefined
       write(chat, { ...read(chat), draft: '' })
       setText('')
-      onSent()
+      onSent(message)
     } catch (e) {
       write(chat, { draft: text, sent: read(chat).sent.filter(m => m.id !== message.id) })
       setError(e instanceof ApiError ? e.message : "Not sent: can't reach your PC. Send it again when you're back online.")
@@ -113,7 +122,7 @@ export function Composer({ chat, run, shownIds, isOnline, onSent }: {
     <div class="composer">
       <p class="error" aria-live="polite">{shownError}</p>
       <div class="compose">
-        <textarea ref={box} rows={1} placeholder={isRunning ? 'Add a message for after this' : 'Message'} aria-label="Message"
+        <textarea ref={box} rows={1} placeholder={isRunning ? 'Add a message for after this' : hint} aria-label="Message"
           value={text} readOnly={isSending} onInput={e => { edit(e.currentTarget.value); setError('') }} onKeyDown={onKey} />
         {(text.trim() !== '' || !isRunning) && (
           <button class="send" aria-label="Send" onClick={send} disabled={isSending || text.trim() === '' || !isOnline}>

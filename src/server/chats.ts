@@ -1,10 +1,11 @@
+import { statSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { getSessionInfo, listSessions } from '@anthropic-ai/claude-agent-sdk'
 import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk'
 
-import type { Chat, ChatState } from '../shared/types'
+import type { Chat, ChatState, Folder } from '../shared/types'
 
 export const configDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 
@@ -51,7 +52,24 @@ const RANK: Record<ChatState, number> = { waiting: 3, working: 2, open: 1, close
 const stateOf = (r: Running): ChatState => (r.status === 'waiting' ? 'waiting' : r.status === 'busy' ? 'working' : 'open')
 
 // What the phone's own runs tell the list.
-export type PhoneRuns = { stateOf(id: string): ChatState | undefined; isOurs(pid: number): boolean }
+export type PhoneRuns = {
+  stateOf(id: string): ChatState | undefined
+  isOurs(pid: number): boolean
+  // Chats begun on the phone that Claude Code has not written down yet.
+  fresh: Map<string, FreshChat>
+}
+
+export type FreshChat = { path: string; title: string; at: number }
+
+const nameOfFolder = (path: string) => basename(path.replace(/[\\/]+$/, '')) || path
+
+function isFolder(path: string) {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
+}
 
 export class ChatIndex {
   phone: PhoneRuns | undefined
@@ -66,6 +84,19 @@ export class ChatIndex {
 
   get(id: string) {
     return this.chats.get(id)
+  }
+
+  // Where a new chat may start, latest used first.
+  folders(): Folder[] {
+    const found = new Map<string, Folder>()
+    for (const { path, at } of this.chats.values()) {
+      if (!path) continue
+      const key = process.platform === 'win32' ? path.toLowerCase().replace(/[\\/]+/g, '\\') : path
+      const known = found.get(key)
+      if (!known || known.at < at) found.set(key, { path, name: nameOfFolder(path), at })
+    }
+
+    return [...found.values()].filter(f => isFolder(f.path)).sort((a, b) => b.at - a.at)
   }
 
   // Looks at the folder and answers every chat, newest first. Only chats whose
@@ -132,12 +163,17 @@ export class ChatIndex {
       this.chats.set(id, {
         id,
         title: (info.customTitle ?? info.summary).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled chat',
-        folder: basename(path.replace(/[\\/]+$/, '')) || path,
+        folder: nameOfFolder(path),
         path,
         at: Math.round(info.lastModified || mtime),
         state: phone ?? states.get(id) ?? 'closed',
         isPhone: phone !== undefined,
       })
+    }
+
+    for (const [id, { path, title, at }] of this.phone?.fresh ?? []) {
+      if (this.chats.has(id)) this.phone!.fresh.delete(id)
+      else this.chats.set(id, { id, title, folder: nameOfFolder(path), path, at, state: this.phone!.stateOf(id) ?? 'closed', isPhone: this.phone!.stateOf(id) !== undefined })
     }
 
     return [...this.chats.values()].sort((a, b) => b.at - a.at)
