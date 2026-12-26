@@ -1,4 +1,4 @@
-import type { Account, Append, Chat, Choice, Delta, Device, Folder, Item, Page, RunChange } from '../shared/types'
+import type { Account, Append, Chat, Choice, Delta, Device, Folder, Item, Model, Outgoing, Page, RunChange, Settings } from '../shared/types'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -37,11 +37,42 @@ export const loadAccounts = () => call<{ accounts: Account[] }>('/api/accounts')
 
 export const switchAccount = (id: string) => post('/api/accounts/switch', { id })
 
-export const sendMessage = (chat: string, id: string, text: string) => post(`/api/chats/${chat}/send`, { id, text })
+export const sendMessage = (chat: string, message: Outgoing) => post(`/api/chats/${chat}/send`, message)
 
 export const loadFolders = () => call<{ folders: Folder[] }>('/api/folders').then(f => f.folders)
 
-export const beginChat = (chat: string, folder: string, id: string, text: string) => post('/api/chats', { chat, folder, id, text })
+export const beginChat = (chat: string, folder: string, message: Outgoing) => post('/api/chats', { ...message, chat, folder })
+
+export const loadModels = () => call<{ models: Model[] }>('/api/models').then(m => m.models)
+
+export const loadSettings = (chat: string) => call<Settings>(`/api/chats/${chat}/settings`)
+
+// Not fetch(), which can't tell how far an upload is.
+export function upload(id: string, name: string, body: Blob, onProgress: (part: number) => void) {
+  const request = new XMLHttpRequest()
+  const done = new Promise<void>((ok, no) => {
+    request.upload.onprogress = e => e.lengthComputable && onProgress(e.loaded / e.total)
+    request.onload = () => {
+      if (request.status === 200) return ok()
+      let error = 'Not uploaded'
+      try {
+        error = JSON.parse(request.responseText).error ?? error
+      } catch {
+        // Not from the helper.
+      }
+      no(new ApiError(request.status, error))
+    }
+    request.onerror = () => no(new Error('No connection.'))
+    request.onabort = () => no(new Error('Cancelled.'))
+    request.open('POST', `/api/uploads/${id}`)
+    request.setRequestHeader('content-type', 'application/octet-stream')
+    request.setRequestHeader('x-claude-phone', '1')
+    request.setRequestHeader('x-name', encodeURIComponent(name))
+    request.send(body)
+  })
+
+  return { done, cancel: () => request.abort() }
+}
 
 export const stopRun = (chat: string) => post(`/api/chats/${chat}/stop`, {})
 

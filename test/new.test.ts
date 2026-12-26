@@ -136,7 +136,7 @@ test('the same request again makes no second chat and no second message', async 
   await idle()
   // Even when this helper was started again in between, and remembers nothing.
   const later = new Runs(new ChatIndex(), () => isolatedEnv(config, api.url), () => true)
-  await later.begin(request.chat, shop, request.id, request.text)
+  await later.begin(request.chat, shop, { id: request.id, text: request.text })
   assert.equal(later.isBusy, false)
   assert.equal((await call('/api/chats', request)).status, 200)
   assert.equal(files(), before + 1)

@@ -88,14 +88,14 @@ async function openOnPc(text: string, status: string) {
 }
 const texts = async (id: string) => (await readPage(index.pathOf(id)!, undefined, 200)).items.flatMap(i => (i.k === 'user' || i.k === 'text' ? [i.text] : []))
 const sendAndWait = async (id: string, text: string) => {
-  await runs.send(id, randomUUID(), text)
+  await runs.send(id, { id: randomUUID(), text: text })
   await until('the run to end', () => !runs.view(id) || runs.view(id)!.state === 'failed')
   assert.equal(runs.view(id), null)
 }
 
 test('an idle session is closed, and the chat goes on from the phone', async () => {
   const { id, record } = await openOnPc('hi from the PC', 'idle')
-  await assert.rejects(runs.send(id, randomUUID(), 'too early'), /open on your PC/)
+  await assert.rejects(runs.send(id, { id: randomUUID(), text: 'too early' }), /open on your PC/)
   // Two taps are one request.
   await Promise.all([runs.takeOver(id, false), runs.takeOver(id, false)])
   assert.ok(!isAlive(record.pid))

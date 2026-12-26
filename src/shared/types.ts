@@ -21,7 +21,7 @@ export type DiffLine = { kind: 'add' | 'del' | 'same' | 'gap'; text: string }
 
 export type Item = Base &
   (
-    | { k: 'user'; id?: string; text: string; images: number[] }
+    | { k: 'user'; id?: string; text: string; images: number[]; files?: string[] }
     | { k: 'text'; id?: string; text: string }
     | { k: 'tool'; id: string; name: string; label: string; detail: string; cut: boolean; diff?: DiffLine[]; path?: string }
     | { k: 'result'; id: string; text: string; cut: boolean; error: boolean; diff?: DiffLine[]; images: number[] }
@@ -63,7 +63,8 @@ export type Choice = 'allow' | 'run' | 'deny'
 // transcript item that takes its place.
 export type Partial = { key: string; id?: string; text: string }
 
-export type Sent = { id: string; text: string; isHeld: boolean }
+// `files` are the names of what was sent along.
+export type Sent = { id: string; text: string; files: string[]; isHeld: boolean }
 
 export type RunView = {
   state: 'working' | 'waiting' | 'stopping' | 'failed'
@@ -94,3 +95,18 @@ export type Account = {
 export type Folder = { path: string; name: string; at: number }
 
 export type Device = { id: string; name: string; addedAt: number; seenAt?: number; isCurrent: boolean }
+
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type Effort = (typeof EFFORTS)[number]
+
+// `id` is what the transcript calls it, `value` what to ask for.
+export type Model = { value: string; id?: string; name: string; about: string; efforts: Effort[] }
+
+// How a chat last ran.
+export type Settings = { model?: string; effort?: Effort }
+
+// What goes from the phone to a chat. Without `model` and `effort` it runs as before.
+export type Outgoing = { id: string; text: string; files?: string[]; model?: string; effort?: Effort }
+
+export const MAX_FILES = 10
+export const MAX_UPLOAD = 25 * 1024 * 1024

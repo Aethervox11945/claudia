@@ -1,5 +1,6 @@
 import type { Cut, DiffLine, Item } from '../shared/types'
 import { imagesIn } from './image'
+import { splitFiles } from './uploads'
 
 // Turns transcript lines into what the phone shows. The format is Claude
 // Code's own and changes between versions, so anything unknown is left out.
@@ -136,9 +137,9 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
   const note = (text: string) => row.items.push({ ...place(), k: 'note', text })
 
   const addPrompt = (text: string, images: number[]) => {
-    const clean = cleanPrompt(text)
+    const { text: clean, files } = splitFiles(cleanPrompt(text))
     if (/^\[Request interrupted by user/.test(clean)) note('Stopped')
-    else if (clean !== '' || images.length > 0) row.items.push({ ...place(), k: 'user', id: row.uuid, text: clip(clean, MAX_TEXT).text, images })
+    else if (clean !== '' || images.length > 0 || files.length > 0) row.items.push({ ...place(), k: 'user', id: row.uuid, text: clip(clean, MAX_TEXT).text, images, ...(files.length > 0 ? { files } : {}) })
   }
 
   if (j.type === 'system') {

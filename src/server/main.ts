@@ -25,6 +25,7 @@ if (values.url && !(URL.canParse(values.url) && new URL(values.url).protocol ===
 const auth = new Auth(join(configDir(), 'claude-phone', 'devices.json'))
 const index = new ChatIndex()
 const runs = new Runs(index)
+void runs.uploads.tidy()
 const live = new Live(index, runs)
 const webDir = join(dirname(fileURLToPath(import.meta.url)), 'web')
 const push = new Push(join(configDir(), 'claude-phone', 'push.json'))

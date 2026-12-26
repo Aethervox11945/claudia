@@ -5,6 +5,8 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **Every chat, no setup:** all Claude Code chats on the PC are listed, whichever account started them. Watch them live, or start a new one in any project folder you've used before.
 - **You stay in charge:** Claude asks before it runs a command or edits a file. The exact command or change is on the screen, with **Allow**, **Allow for this run** and **Don't allow**. What your Claude Code settings already allow runs without asking.
 - **One writer at a time:** a chat that is open on the PC can be read. To write in it, tap **Continue here**, which closes it on the PC first.
+- **Photos and files:** tap **+** beside the message box. Up to 10 per message, 25 MB each.
+- **Model and effort:** tap the line above the message box. Your choice holds for that chat.
 - **Accounts:** switch between the CLI logins saved by the account switcher. This changes the account for every Claude Code on the PC, but not for the Claude app.
 - **Notifications:** when Claude needs your answer or finishes.
 
@@ -33,13 +35,13 @@ Anyone with a paired phone can run commands on your PC, so keep it locked. If yo
 - Login tokens are never sent to the phone or written to a log.
 - Notifications are encrypted for your phone. They show the chat's title and folder, never the command.
 
-Claude Phone keeps its own files in `claude-phone` inside your Claude folder, usually `C:\Users\<you>\.claude\claude-phone`: `devices.json` holds the paired devices, `push.json` the key for notifications.
+Claude Phone keeps its own files in `claude-phone` inside your Claude folder, usually `C:\Users\<you>\.claude\claude-phone`: `devices.json` holds the paired devices, `push.json` the key for notifications, `uploads` the files you sent.
 
 ## Good to know
 
 - A message sent from the phone doesn't appear in a Claude app window that already shows that chat. Open the chat again to see it.
-- Images show on the phone, but can't be sent from it.
-- Chats started on the phone use your default model.
+- Photos are shrunk on the phone and go to Claude inside the message. Other files are saved in `uploads` (see above), and Claude may read them there without asking. Those you sent stay until you delete them.
+- New chats use your default model unless you choose one.
 
 ## If something is wrong
 

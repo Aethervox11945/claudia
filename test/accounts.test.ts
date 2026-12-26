@@ -139,14 +139,14 @@ test('no switch while a message from the phone runs, and no message during a swi
   const runs = new Runs(index, () => isolatedEnv(config, api.url), () => true)
   await index.refresh()
   const before = read(credentials).claudeAiOauth
-  await runs.send(id, randomUUID(), 'talk')
+  await runs.send(id, { id: randomUUID(), text: 'talk' })
   await assert.rejects(runs.whileIdle(() => accounts.switchTo(BOB)), /still running/)
   assert.deepEqual(read(credentials).claudeAiOauth, before)
   while (runs.isBusy) await new Promise(r => setTimeout(r, 20))
 
   let finish!: () => void
   const switching = runs.whileIdle(() => new Promise<void>(done => (finish = done)))
-  await assert.rejects(runs.send(id, randomUUID(), 'talk'), /being switched/)
+  await assert.rejects(runs.send(id, { id: randomUUID(), text: 'talk' }), /being switched/)
   await assert.rejects(runs.whileIdle(async () => undefined), /already/)
   while (!finish) await new Promise(r => setTimeout(r, 10))
   finish()

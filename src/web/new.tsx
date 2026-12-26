@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Folder } from '../shared/types'
 import { ApiError, beginChat, loadFolders } from './api'
-import { Composer, moveSent, newId } from './composer'
+import { Composer, moveSent } from './composer'
+import { newId } from './ids'
 
 const DRAFT = 'new'
 const NONE = new Set<string | undefined>()
@@ -53,10 +54,10 @@ export function NewChat({ isOnline }: { isOnline: boolean }) {
         )}
       </main>
       {folder && (
-        <Composer key={folder.path} chat={DRAFT} run={null} shownIds={NONE} isOnline={isOnline} hint={`Message in ${folder.name}`}
+        <Composer chat={DRAFT} run={null} shownIds={NONE} isOnline={isOnline} isNew hint={`Message in ${folder.name}`}
           deliver={m => {
             if (!chats.has(m.id)) chats.set(m.id, newId())
-            return beginChat(chats.get(m.id)!, folder.path, m.id, m.text)
+            return beginChat(chats.get(m.id)!, folder.path, m)
           }}
           onSent={m => {
             const chat = chats.get(m.id)!

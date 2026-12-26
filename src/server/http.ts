@@ -6,7 +6,8 @@ import { gzipSync } from 'node:zlib'
 
 import type { Auth } from './auth'
 import type { ChatIndex } from './chats'
-import type { Page } from '../shared/types'
+import { EFFORTS, MAX_FILES, MAX_UPLOAD } from '../shared/types'
+import type { Outgoing, Page, Settings } from '../shared/types'
 import { AccountError } from './accounts'
 import type { Accounts } from './accounts'
 import type { Live } from './live'
@@ -15,7 +16,8 @@ import { toSubscription } from './push'
 import type { Push } from './push'
 import { RunRefusal } from './runs'
 import type { Runs } from './runs'
-import { readImage, readLine, readPage } from './transcript'
+import { lastSettings, readImage, readLine, readPage } from './transcript'
+import { TooLarge } from './uploads'
 
 export type Options = {
   auth: Auth
@@ -35,11 +37,16 @@ const COOKIE = 'claude_phone'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_MESSAGE = 100_000
 
-function checkMessage(id: unknown, text: unknown) {
+function checkMessage({ id, text, files = [], model, effort }: Record<string, unknown>): Outgoing {
   if (typeof id !== 'string' || !UUID.test(id)) throw new Refusal(400, 'Bad message id.')
-  if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_MESSAGE) throw new Refusal(400, 'The message is empty or too long.')
+  if (!Array.isArray(files) || files.length > MAX_FILES || !files.every(f => typeof f === 'string' && UUID.test(f))) throw new Refusal(400, `Up to ${MAX_FILES} files can go with one message.`)
+  if (typeof text !== 'string' || (text.trim() === '' && files.length === 0) || text.length > MAX_MESSAGE) throw new Refusal(400, 'The message is empty or too long.')
 
-  return { id, text }
+  if (model !== undefined && (typeof model !== 'string' || !/^[\w.[\]:/-]{1,100}$/.test(model))) throw new Refusal(400, 'Bad model.')
+  const level = EFFORTS.find(e => e === effort)
+  if (effort !== undefined && !level) throw new Refusal(400, 'Bad effort level.')
+
+  return { id, text, files, model, effort: level }
 }
 
 const YEAR = 365 * 24 * 3600
@@ -128,7 +135,8 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
     if (!isRead) {
       // Other sites can't set this header, nor fake their Origin.
       if (req.headers.origin !== origin || req.headers['x-claude-phone'] !== '1') throw new Refusal(403, 'Cross-site request.')
-      if (req.method === 'POST' && !/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new Refusal(415, 'JSON only.')
+      const kind = url.pathname.startsWith('/api/uploads/') ? /^application\/octet-stream$/ : /^application\/json\b/
+      if (req.method === 'POST' && !kind.test(req.headers['content-type'] ?? '')) throw new Refusal(415, 'Wrong content type.')
     }
 
     if (!url.pathname.startsWith('/api/')) {
@@ -189,11 +197,38 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       return
     }
     if (req.method === 'POST' && url.pathname === '/api/chats') {
-      const { chat, folder, id, text } = await readBody(req)
+      const body = await readBody(req)
+      const { chat, folder } = body
       if (typeof chat !== 'string' || !UUID.test(chat)) throw new Refusal(400, 'Bad chat id.')
-      const message = checkMessage(id, text)
-      await runs.begin(chat, String(folder), message.id, message.text)
+      const message = checkMessage(body)
+      // It gives the chat its name.
+      if (message.text.trim() === '') throw new Refusal(400, 'Write a few words to start the chat.')
+      await runs.begin(chat, String(folder), message)
       json(req, res, 200, { ok: true })
+      return
+    }
+    const upload = /^\/api\/uploads\/([\w-]+)$/.exec(url.pathname)?.[1]
+    if (upload) {
+      if (!UUID.test(upload)) throw new Refusal(400, 'Bad file id.')
+      if (req.method === 'POST') {
+        const tooLarge = new Refusal(413, `Files can be up to ${MAX_UPLOAD / 1024 / 1024} MB.`)
+        if (Number(req.headers['content-length']) > MAX_UPLOAD) throw tooLarge
+        let name = ''
+        try {
+          name = decodeURIComponent(String(req.headers['x-name'] ?? ''))
+        } catch {
+          // It gets a plain name.
+        }
+        await runs.uploads.save(upload, name, req).catch(e => {
+          throw e instanceof TooLarge ? tooLarge : e
+        })
+        json(req, res, 200, { ok: true })
+        return
+      }
+      const found = await runs.uploads.get(upload)
+      if (!isRead || !found?.image) throw new Refusal(404, 'No such image.')
+      res.writeHead(200, { 'Content-Type': found.image, 'Content-Length': found.size, 'Cache-Control': 'no-store' })
+      runs.uploads.read(found).on('error', () => res.destroy()).pipe(res)
       return
     }
     if (!isRead) {
@@ -203,8 +238,7 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       if (!index.pathOf(chat)) await index.refresh()
       if (!index.get(chat)) throw new Refusal(404, 'This chat is no longer on the PC.')
       if (act === 'send') {
-        const { id, text } = checkMessage(body.id, body.text)
-        await runs.send(chat, id, text)
+        await runs.send(chat, checkMessage(body))
       } else if (act === 'stop') {
         await runs.stop(chat)
       } else if (act === 'take') {
@@ -220,6 +254,11 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
 
     if (url.pathname === '/api/accounts') {
       json(req, res, 200, { accounts: await accounts.list() })
+      return
+    }
+
+    if (url.pathname === '/api/models') {
+      json(req, res, 200, { models: await runs.models() })
       return
     }
 
@@ -250,7 +289,7 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       return
     }
 
-    const [, id, what] = /^\/api\/chats\/([\w-]+)\/(messages|line|image)$/.exec(url.pathname) ?? []
+    const [, id, what] = /^\/api\/chats\/([\w-]+)\/(messages|line|image|settings)$/.exec(url.pathname) ?? []
     if (id && what) {
       if (!index.pathOf(id)) await index.refresh()
       const path = index.pathOf(id)
@@ -273,6 +312,12 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
         // Kept nowhere on the phone, like the rest of a chat.
         res.writeHead(200, { 'Content-Type': image.type, 'Content-Length': image.body.length, 'Cache-Control': 'no-store' })
         res.end(image.body)
+        return
+      }
+      if (what === 'settings') {
+        const { model, effort } = await lastSettings(path)
+        const settings: Settings = { model, effort: EFFORTS.find(e => e === effort) }
+        json(req, res, 200, settings)
         return
       }
       if (what === 'line') json(req, res, 200, { items: await readLine(path, param('at') ?? 0) })

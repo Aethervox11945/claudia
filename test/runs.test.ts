@@ -90,7 +90,7 @@ const askOf = (id: string) => until<Ask>('a question', () => runs.view(id)?.asks
 const items = async (id: string) => (await readPage(index.pathOf(id)!, undefined, 200)).items
 const send = async (id: string, text: string) => {
   const message = randomUUID()
-  await runs.send(id, message, text)
+  await runs.send(id, { id: message, text: text })
   return message
 }
 
@@ -117,10 +117,10 @@ test('a message goes on with the same chat, streams, and lets go of it', async (
 test('sending the same message again never delivers it twice', async () => {
   const id = await newChat()
   const message = randomUUID()
-  await Promise.all([runs.send(id, message, 'hi'), runs.send(id, message, 'hi')])
-  await runs.send(id, message, 'hi')
+  await Promise.all([runs.send(id, { id: message, text: 'hi' }), runs.send(id, { id: message, text: 'hi' })])
+  await runs.send(id, { id: message, text: 'hi' })
   await ended(id)
-  await runs.send(id, message, 'hi')
+  await runs.send(id, { id: message, text: 'hi' })
   assert.equal(runs.view(id), null)
   assert.equal((await items(id)).filter(i => i.k === 'user').length, 2)
 })
@@ -259,9 +259,9 @@ test('clear words when it cannot run', async () => {
   const id = await newChat()
   const other = new Runs(index, claudeEnv)
   assert.equal(isSignedIn(), false)
-  await assert.rejects(other.send(id, randomUUID(), 'hi'), /isn't signed in/)
+  await assert.rejects(other.send(id, { id: randomUUID(), text: 'hi' }), /isn't signed in/)
   index.phone = runs
-  await assert.rejects(runs.send(randomUUID(), randomUUID(), 'hi'), /no longer on the PC/)
+  await assert.rejects(runs.send(randomUUID(), { id: randomUUID(), text: 'hi' }), /no longer on the PC/)
 })
 
 test('no key or setting of this session reaches Claude Code', () => {

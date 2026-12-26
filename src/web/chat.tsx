@@ -119,11 +119,15 @@ const Edit = memo(function Edit({ chat, call: given }: { chat: string; call: Cal
   )
 }, (a, b) => a.chat === b.chat && sameCall(a.call, b.call))
 
+// Names only: the files themselves are on the PC.
+const Files = ({ names }: { names: string[] }) => <>{names.map(name => <span class="sub">{name}</span>)}</>
+
 const Prompt = memo(function Prompt({ chat, item }: { chat: string; item: Extract<Item, { k: 'user' }> }) {
   return (
     <div class="mine">
       <Images chat={chat} at={item.at} images={item.images} />
       {item.text}
+      <Files names={item.files ?? []} />
     </div>
   )
 })
@@ -306,10 +310,10 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
             {older === 'failed' && <button class="quiet" onClick={() => void loadOlder(true)}>Couldn't load older messages. Try again</button>}
             {data.more && older !== 'failed' && <p class="note">Loading older messages</p>}
             {rows.map(row => <RowView key={row.key} chat={id} row={row} />)}
-            {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine">{m.text}</div>)}
+            {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine">{m.text}<Files names={m.files} /></div>)}
             {partials.map(p => <Markdown key={p.key} text={p.text} />)}
             {isRunning && <p class="sub"><span class="pulse" aria-hidden="true" />{run.state === 'stopping' ? 'Stopping' : run.state === 'waiting' ? 'Waiting for your answer' : 'Working'}</p>}
-            {messages.filter(m => m.isHeld).map(m => <div key={m.id} class="mine held">{m.text}<span class="sub">Goes next</span></div>)}
+            {messages.filter(m => m.isHeld).map(m => <div key={m.id} class="mine held">{m.text}<Files names={m.files} /><span class="sub">Goes next</span></div>)}
             {!data.more && rows.length === 0 && !isRunning && <p class="hint">Nothing has been said in this chat yet.</p>}
           </div>
         )}
