@@ -1,0 +1,60 @@
+# Claude Phone
+
+See and continue all your PC's Claude Code chats from your phone. The work always runs on your PC, and the phone needs no Claude login.
+
+- **Every chat, no setup:** all Claude Code chats on the PC are listed, whichever account started them. Watch them live, or start a new one in any project folder you've used before.
+- **You stay in charge:** Claude asks before it runs a command or edits a file. The exact command or change is on the screen, with **Allow**, **Allow for this run** and **Don't allow**. What your Claude Code settings already allow runs without asking.
+- **One writer at a time:** a chat that is open on the PC can be read. To write in it, tap **Continue here**, which closes it on the PC first.
+- **Accounts:** switch between the CLI logins saved by the account switcher. This changes the account for every Claude Code on the PC, but not for the Claude app.
+- **Notifications:** when Claude needs your answer or finishes.
+
+## You need
+
+- Windows with [Node.js](https://nodejs.org) 20 or newer
+- Claude Code signed in on the PC (in Claude Account Switcher: **Add account**, for the CLI)
+- [Tailscale](https://tailscale.com/download) on the PC and the phone, signed in to the same account
+
+## Start
+
+1. Double-click `start.cmd`. The first time, it installs about 430 MB inside this folder, mostly Claude Code itself.
+2. If it shows a Tailscale link, open it and agree. This is needed once.
+3. Scan the QR code with your phone.
+4. Add the page to your Home Screen and open it from there. On iPhone, notifications only work this way, and the app may ask for a code again: press **P** on the PC and type the new one.
+5. Tap the person button, then **Turn on notifications**.
+
+Keep the window open while you use your phone, and the PC awake. **P** shows a new pairing code, **Q** quits.
+
+## Security
+
+Anyone with a paired phone can run commands on your PC, so keep it locked. If you lose it, remove it under **Paired devices** from another paired device. With no other device, quit Claude Phone, delete `devices.json` (see below) and pair again.
+
+- The helper listens on this PC only. Tailscale brings your phone to it over HTTPS, and requests from the public internet are refused.
+- A pairing code works once, for 10 minutes, and stops after 5 wrong tries. Only a hash of each device's key is stored.
+- Login tokens are never sent to the phone or written to a log.
+- Notifications are encrypted for your phone. They show the chat's title and folder, never the command.
+
+Claude Phone keeps its own files in `claude-phone` inside your Claude folder, usually `C:\Users\<you>\.claude\claude-phone`: `devices.json` holds the paired devices, `push.json` the key for notifications.
+
+## Good to know
+
+- A message sent from the phone doesn't appear in a Claude app window that already shows that chat. Open the chat again to see it.
+- Images show on the phone, but can't be sent from it.
+- Chats started on the phone use your default model.
+
+## If something is wrong
+
+| You see | Do this |
+|---|---|
+| Tailscale isn't installed, running or connected | Open Tailscale on the PC and sign in. Claude Phone connects by itself. |
+| Port 4517 is taken | Claude Phone is already running in another window. Or start it with `start.cmd --port 4600`. |
+| Claude Code isn't signed in | Add a CLI account in Claude Account Switcher. |
+| The phone can't reach the PC | Check that the PC is awake, and that Tailscale is on, on both. |
+
+## For developers
+
+```
+npm test        # type check, then all tests: real Claude Code, a mock API, temporary folders
+npm run demo    # made-up chats on http://localhost:4518
+```
+
+`start.cmd --local` leaves Tailscale alone. `start.cmd --url https://...` is for an HTTPS proxy of your own.

@@ -15,8 +15,12 @@ import { Tailnet } from './tailnet'
 
 const { values } = parseArgs({ options: { port: { type: 'string', default: '4517' }, url: { type: 'string' }, local: { type: 'boolean', default: false } } })
 const port = Number(values.port)
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('--port must be a number from 1 to 65535.')
-if (values.url && new URL(values.url).protocol !== 'https:') throw new Error('--url must start with https://')
+function fail(text: string): never {
+  console.error(text)
+  process.exit(1)
+}
+if (!Number.isInteger(port) || port < 1 || port > 65535) fail('--port must be a number from 1 to 65535.')
+if (values.url && !(URL.canParse(values.url) && new URL(values.url).protocol === 'https:')) fail('--url must be an address that starts with https://')
 
 const auth = new Auth(join(configDir(), 'claude-phone', 'devices.json'))
 const index = new ChatIndex()
@@ -78,6 +82,8 @@ function quit() {
 }
 process.on('SIGINT', quit)
 process.on('SIGTERM', quit)
+// The window was closed.
+process.on('SIGHUP', quit)
 if (process.stdin.isTTY) {
   process.stdin.setRawMode(true)
   process.stdin.on('data', key => {
