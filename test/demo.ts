@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,6 +19,9 @@ import type { Block } from './mock-api'
 const config = mkdtempSync(join(tmpdir(), 'phone-demo-'))
 process.on('exit', () => rmSync(config, { recursive: true, force: true }))
 mkdirSync(join(config, 'sessions'))
+
+// A program that is there to be closed. It also ends with the demo.
+const standIn = () => spawn(process.execPath, ['-e', "process.stdin.resume().on('end', () => process.exit())"], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true }).pid
 let n = 0
 
 function chat(title: string, folder: string, minutesAgo: number, rows: object[], status?: string) {
@@ -30,7 +34,8 @@ function chat(title: string, folder: string, minutesAgo: number, rows: object[],
   writeFileSync(file, toText([...rows.map(r => ({ ...r, cwd, sessionId: id })), { type: 'custom-title', customTitle: title, sessionId: id }]))
   const at = new Date(Date.now() - minutesAgo * 60_000)
   utimesSync(file, at, at)
-  if (status) writeFileSync(join(config, 'sessions', `${n}.json`), JSON.stringify({ pid: process.pid, sessionId: id, cwd, startedAt: Date.now(), status }))
+  const pid = status && standIn()
+  if (pid) writeFileSync(join(config, 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: id, cwd, startedAt: Date.now() + 1000, status }))
 
   return file
 }

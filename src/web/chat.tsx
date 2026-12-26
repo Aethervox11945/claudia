@@ -6,6 +6,7 @@ import type { Connection } from './api'
 import { Composer } from './composer'
 import { Markdown } from './markdown'
 import { AskSheet } from './sheet'
+import { TakeOver } from './takeover'
 import { summarize, toRows } from './rows'
 import type { Call, Row } from './rows'
 
@@ -147,6 +148,7 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
 }) {
   const [data, setData] = useState<Data>()
   const [error, setError] = useState<string>()
+  const [isTaking, setTaking] = useState(false)
   const [run, setRun] = useState<RunView | null>(null)
   const [older, setOlder] = useState<'idle' | 'busy' | 'failed'>('idle')
   const [isAtEnd, setAtEnd] = useState(true)
@@ -269,6 +271,9 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
   const rows = useMemo(() => (data ? toRows(data.items, data.cuts) : []), [data])
   // A session on the PC, as opposed to a message from here.
   const state = chat && !chat.isPhone ? chat.state : 'closed'
+  useEffect(() => {
+    if (state === 'closed') setTaking(false)
+  }, [state])
   const shownIds = useMemo(() => new Set(data?.items.map(i => ('id' in i ? i.id : undefined))), [data])
   const isRunning = run !== null && run.state !== 'failed'
   // What the transcript shows already takes the place of these.
@@ -313,13 +318,15 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
       {state !== 'closed' && (
         <div class={`status ${state}`} role="status">
           {state === 'working' && <p><span class="pulse" aria-hidden="true" />Working on your PC</p>}
-          {state === 'open' && <p>Open on your PC. Close it there to go on from here.</p>}
+          {state === 'open' && <p>Open on your PC</p>}
           {state === 'waiting' && <>
             <p class="needs">Claude needs your answer on the PC</p>
             {asked?.k === 'tool' && <><p class="sub">{asked.label}</p>{asked.detail && <pre tabIndex={0}><code>{asked.detail}</code></pre>}</>}
           </>}
+          <button class="button" disabled={!isOnline} onClick={() => setTaking(true)}>Continue here</button>
         </div>
       )}
+      {isTaking && state !== 'closed' && <TakeOver chat={id} state={state} onDone={() => setTaking(false)} onClose={() => setTaking(false)} />}
       {data && chat && state === 'closed' && (
         <Composer key={id} chat={id} run={run} shownIds={shownIds} isOnline={isOnline} onSent={() => { atEnd.current = true; toEnd() }} />
       )}

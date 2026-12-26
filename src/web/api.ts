@@ -26,6 +26,8 @@ export const sendMessage = (chat: string, id: string, text: string) => post(`/ap
 
 export const stopRun = (chat: string) => post(`/api/chats/${chat}/stop`, {})
 
+export const takeOver = (chat: string, isBusyOk: boolean) => post(`/api/chats/${chat}/take`, { isBusyOk })
+
 export const answerAsk = (chat: string, answer: { ask: string; choice: Choice; note?: string; answers?: Record<string, string> }) =>
   post(`/api/chats/${chat}/answer`, answer)
 

@@ -175,7 +175,7 @@ test('a removed device is cut off at once', async () => {
 
 test('sending, stopping and answering need a paired device and this very page', async () => {
   const cookie = (await paired()).split(';')[0]!
-  for (const act of ['send', 'stop', 'answer']) {
+  for (const act of ['send', 'stop', 'answer', 'take']) {
     const path = `/api/chats/${ID}/${act}`
     assert.equal((await ask('POST', path, post(), '{}')).status, 401)
     assert.equal((await ask('POST', path, { cookie, 'content-type': 'application/json' }, '{}')).status, 403)

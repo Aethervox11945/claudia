@@ -142,7 +142,7 @@ export function createHelper({ auth, index, live, runs, webDir, port, publicUrl 
       return
     }
     if (!isRead) {
-      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|stop|answer)$/.exec(url.pathname) ?? []
+      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|stop|answer|take)$/.exec(url.pathname) ?? []
       if (req.method !== 'POST' || !chat || !act) throw new Refusal(404, 'Not found.')
       const body = await readBody(req)
       if (!index.pathOf(chat)) await index.refresh()
@@ -154,6 +154,8 @@ export function createHelper({ auth, index, live, runs, webDir, port, publicUrl 
         await runs.send(chat, id, text)
       } else if (act === 'stop') {
         await runs.stop(chat)
+      } else if (act === 'take') {
+        await runs.takeOver(chat, body.isBusyOk === true)
       } else {
         const { ask, choice, note, answers } = body
         if (choice !== 'allow' && choice !== 'run' && choice !== 'deny') throw new Refusal(400, 'Bad choice.')

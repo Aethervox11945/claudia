@@ -6,8 +6,10 @@ import type { EffortLevel, PermissionResult, Query, SDKUserMessage } from '@anth
 
 import type { Ask, ChatState, Choice, Partial, RunView, Sent } from '../shared/types'
 import { forThisRun, toAsk } from './asks'
-import { configDir, readRunning } from './chats'
+import { configDir, markLeftOver, readRunning } from './chats'
 import type { ChatIndex, PhoneRuns } from './chats'
+import { closeSession } from './close'
+import type { Closed } from './close'
 import type { Json } from './parse'
 import { lastSettings } from './transcript'
 
@@ -15,6 +17,10 @@ import { lastSettings } from './transcript'
 export class RunRefusal extends Error {}
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+const PROBLEMS: { [result in Closed]?: string } = {
+  self: 'Claude Phone itself was started from this chat, so closing it would cut you off. Start Claude Phone in its own terminal first.',
+  failed: "Couldn't close this chat on your PC. Close it there instead.",
+}
 const STOP_GRACE = 6000
 const WATCH_EVERY = 1000
 
@@ -71,6 +77,7 @@ export class Runs implements PhoneRuns {
   private pids = new Set<number>()
   // Messages already taken, so a retry over a bad line can't send one twice.
   private taken = new Set<string>()
+  private closing = new Map<string, Promise<void>>()
   private watch: NodeJS.Timeout | undefined
   events: RunEvents | undefined
 
@@ -160,15 +167,45 @@ export class Runs implements PhoneRuns {
     if (this.taken.size > 1000) this.taken.delete(this.taken.values().next().value!)
   }
 
-  private async openOnPc(chat: string) {
-    return (await readRunning()).some(r => r.sessionId === chat && !this.pids.has(r.pid))
+  private async sessionsOnPc(chat: string) {
+    return (await readRunning()).filter(r => r.sessionId === chat && !this.pids.has(r.pid))
+  }
+
+  // Closes the chat on the PC, so that the phone may go on with it.
+  takeOver(chat: string, isBusyOk: boolean): Promise<void> {
+    const current = this.closing.get(chat)
+    if (current) return current
+    const closing = this.closeOnPc(chat, isBusyOk).finally(() => {
+      this.closing.delete(chat)
+      this.events?.changed(chat)
+    })
+    this.closing.set(chat, closing)
+
+    return closing
+  }
+
+  private async closeOnPc(chat: string, isBusyOk: boolean) {
+    const sessions = await this.sessionsOnPc(chat)
+    // It may have started on something since the phone asked.
+    if (!isBusyOk && sessions.some(r => r.status === 'busy' || r.status === 'waiting')) {
+      throw new RunRefusal('Claude has started working on your PC. Look again before you stop it.')
+    }
+    for (const session of sessions) {
+      const result = await closeSession(session)
+      if (result === 'other') markLeftOver(session)
+      const problem = PROBLEMS[result]
+      if (problem) throw new RunRefusal(problem)
+    }
+    if ((await this.sessionsOnPc(chat)).length > 0) throw new RunRefusal('This chat was opened again on your PC.')
+    // Nothing of an earlier phone run is left to say about it.
+    this.failed.delete(chat)
   }
 
   private async check(chat: string) {
     const path = this.index.pathOf(chat)
     const known = this.index.get(chat)
     if (!path || !known) throw new RunRefusal('This chat is no longer on the PC.')
-    if (await this.openOnPc(chat)) throw new RunRefusal('This chat is open on your PC. Close it there to go on from the phone.')
+    if ((await this.sessionsOnPc(chat)).length > 0) throw new RunRefusal('This chat is open on your PC. Take it over to go on from here.')
     if (!known.path || !existsSync(known.path)) throw new RunRefusal(`The folder ${known.path || 'of this chat'} is no longer on the PC.`)
     if (!this.hasLogin()) throw new RunRefusal("Claude Code isn't signed in on your PC. In Claude Account Switcher, choose Add account for the CLI.")
 

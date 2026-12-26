@@ -10,7 +10,7 @@ export const configDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), 
 
 const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-export type Running = { pid: number; sessionId: string; startedAt: number; status?: string; entrypoint?: string }
+export type Running = { pid: number; sessionId: string; startedAt: number; procStart?: string; status?: string; entrypoint?: string }
 
 type Known = { path: string; size: number; mtime: number; info?: SDKSessionInfo }
 
@@ -23,6 +23,11 @@ function isAlive(pid: number) {
   }
 }
 
+// Records left behind by a crash, whose process id another program has now.
+const leftOver = new Set<string>()
+const nameOf = (r: Running) => `${r.pid} ${r.startedAt}`
+export const markLeftOver = (r: Running) => void leftOver.add(nameOf(r))
+
 export async function readRunning(): Promise<Running[]> {
   const dir = join(configDir(), 'sessions')
   const names = (await readdir(dir).catch(() => [])).filter(name => /^\d+\.json$/.test(name))
@@ -30,7 +35,7 @@ export async function readRunning(): Promise<Running[]> {
     names.map(async name => {
       try {
         const r = JSON.parse(await readFile(join(dir, name), 'utf8')) as Running
-        return Number.isInteger(r.pid) && typeof r.sessionId === 'string' && isAlive(r.pid) ? r : undefined
+        return Number.isInteger(r.pid) && typeof r.sessionId === 'string' && isAlive(r.pid) && !leftOver.has(nameOf(r)) ? r : undefined
       } catch {
         // Mid-write, or just gone.
         return undefined
