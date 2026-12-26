@@ -26,6 +26,7 @@ const PROBLEMS: { [result in Closed]?: string } = {
   failed: "Couldn't close this chat on your PC. Close it there instead.",
 }
 const STOP_GRACE = 6000
+const SKIP_WAIT = 3000
 const WATCH_EVERY = 1000
 
 type Open = { ask: Ask; name: string; input: Json; answer: (result: PermissionResult) => void; updates: ReturnType<typeof forThisRun> }
@@ -45,6 +46,8 @@ type Run = {
   feed?: (message: Queued | undefined) => void
   isEnding: boolean
   isStopping: boolean
+  // The current message is being cut short, for the one after it.
+  isSkipping: boolean
   // Claude Code took the current message.
   isTaken: boolean
   error?: string
@@ -205,7 +208,7 @@ export class Runs implements PhoneRuns {
     const run: Run = {
       ready: new Promise((ok, no) => (settle = { ok, no })),
       messages: [], partials: [], asks: new Map(), allowed: new Set(),
-      isEnding: false, isStopping: false, isTaken: false,
+      isEnding: false, isStopping: false, isSkipping: false, isTaken: false,
     }
     run.ready.catch(() => undefined)
     // Holds the chat before the first wait, so two sends can't both start one.
@@ -422,8 +425,9 @@ export class Runs implements PhoneRuns {
             this.events?.changed(chat)
           }
         } else if (m.type === 'result') {
-          if (m.subtype !== 'success' && !run.isStopping) run.error = `Claude stopped: ${m.errors?.join(' ') || m.subtype.replace(/_/g, ' ')}`
+          if (m.subtype !== 'success' && !run.isStopping && !run.isSkipping) run.error = `Claude stopped: ${m.errors?.join(' ') || m.subtype.replace(/_/g, ' ')}`
           run.partials = run.partials.filter(p => p.id !== undefined)
+          run.isSkipping = false
           run.messages.shift()
           const next = run.isStopping || run.error ? undefined : run.messages[0]
           if (next) {
@@ -467,7 +471,7 @@ export class Runs implements PhoneRuns {
   }
 
   private ask(chat: string, run: Run, name: string, input: Json, about: Parameters<typeof toAsk>[2] & { signal: AbortSignal }): Promise<PermissionResult> {
-    if (run.isStopping) return Promise.resolve({ behavior: 'deny', message: 'Stopped by the user.', interrupt: true })
+    if (run.isStopping || run.isSkipping) return Promise.resolve({ behavior: 'deny', message: 'Stopped by the user.', interrupt: true })
     if (run.allowed.has(sameCall(name, input)) || (name === 'Read' && this.uploads.has(input.file_path))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
 
     return new Promise(done => {
@@ -514,6 +518,24 @@ export class Runs implements PhoneRuns {
     } else {
       open.answer({ behavior: 'allow', updatedInput: input })
     }
+  }
+
+  // Cuts short what Claude is doing, and goes on with a message that waits.
+  async sendNow(chat: string, id: string) {
+    const run = this.runs.get(chat)
+    const message = run?.messages.find(m => m.id === id)
+    // Its turn may have come while the phone asked.
+    if (!run || !message?.isHeld || run.isStopping || run.isEnding) return
+    const [current, ...rest] = run.messages
+    run.messages = [current!, message, ...rest.filter(m => m !== message)]
+    this.events?.changed(chat)
+    if (run.isSkipping) return
+    run.isSkipping = true
+    // Claude Code can't stop what it hasn't begun.
+    for (const end = Date.now() + SKIP_WAIT; !run.isTaken && Date.now() < end; ) await new Promise(done => setTimeout(done, 25))
+    if (this.runs.get(chat) !== run || !run.isSkipping || run.isStopping) return
+    this.closeAsks(run)
+    await run.query?.interrupt().catch(() => undefined)
   }
 
   async stop(chat: string, why?: string) {

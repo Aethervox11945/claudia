@@ -1,7 +1,7 @@
 import { memo } from 'preact/compat'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import type { Append, Chat, Cut, Delta, DiffLine, Item, RunView } from '../shared/types'
-import { ApiError, loadLine, loadPage } from './api'
+import type { Append, Chat, Cut, Delta, DiffLine, Item, RunView, Sent } from '../shared/types'
+import { ApiError, loadLine, loadPage, sendNow } from './api'
 import type { Connection } from './api'
 import { Composer } from './composer'
 import { Code, CopyLine } from './copy'
@@ -125,6 +125,33 @@ const Edit = memo(function Edit({ chat, call: given }: { chat: string; call: Cal
 
 // Names only: the files themselves are on the PC.
 const Files = ({ names }: { names: string[] }) => <>{names.map(name => <span class="sub">{name}</span>)}</>
+
+// Waits until Claude has finished, unless it is sent now.
+function Held({ chat, message, isFirst, canSend }: { chat: string; message: Sent; isFirst: boolean; canSend: boolean }) {
+  const [isBusy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const go = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await sendNow(chat, message.id)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Can't reach your PC. Try again.")
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div class="waiting-one">
+      <div class="mine held">{message.text}<Files names={message.files} /></div>
+      <p class="error" aria-live="polite">{error}</p>
+      <div class="held-line">
+        <span class="sub">{isFirst ? 'Goes next' : 'Waiting'}</span>
+        <button disabled={!canSend || isBusy} onClick={() => void go()}>{isBusy ? 'Sending' : 'Send now'}</button>
+      </div>
+    </div>
+  )
+}
 
 const Prompt = memo(function Prompt({ chat, item }: { chat: string; item: Extract<Item, { k: 'user' }> }) {
   return (
@@ -327,7 +354,7 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
             {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine">{m.text}<Files names={m.files} /></div>)}
             {partials.map(p => <Markdown key={p.key} text={p.text} />)}
             {isRunning && <p class="sub"><span class="pulse" aria-hidden="true" />{run.state === 'stopping' ? 'Stopping' : run.state === 'waiting' ? 'Waiting for your answer' : 'Working'}</p>}
-            {messages.filter(m => m.isHeld).map(m => <div key={m.id} class="mine held">{m.text}<Files names={m.files} /><span class="sub">Goes next</span></div>)}
+            {messages.filter(m => m.isHeld).map((m, i) => <Held key={m.id} chat={id} message={m} isFirst={i === 0} canSend={isOnline && run?.state !== 'stopping'} />)}
             {!data.more && rows.length === 0 && !isRunning && <p class="hint">Nothing has been said in this chat yet.</p>}
           </div>
         )}

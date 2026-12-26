@@ -74,6 +74,8 @@ export function upload(id: string, name: string, body: Blob, onProgress: (part: 
   return { done, cancel: () => request.abort() }
 }
 
+export const sendNow = (chat: string, id: string) => post(`/api/chats/${chat}/now`, { id })
+
 export const stopRun = (chat: string) => post(`/api/chats/${chat}/stop`, {})
 
 export const takeOver = (chat: string, isBusyOk: boolean) => post(`/api/chats/${chat}/take`, { isBusyOk })

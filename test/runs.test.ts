@@ -38,7 +38,9 @@ const words = 'one two three four five six seven eight nine ten '
 function reply(body: any): Block[] {
   asked.push(body)
   const last = body.messages.filter((m: any) => m.role === 'user').at(-1)
-  const blocks: any[] = Array.isArray(last.content) ? last.content : [{ type: 'text', text: last.content }]
+  const all: any[] = Array.isArray(last.content) ? last.content : [{ type: 'text', text: last.content }]
+  // What was interrupted comes along with the message after it.
+  const blocks = all.slice(all.findLastIndex(b => b.text?.startsWith('[Request interrupted')) + 1)
   if (blocks.some(b => b.type === 'tool_result')) {
     const result = JSON.stringify(blocks)
     if (result.includes('approved your plan')) return [use('Bash', { command: 'touch planned.txt' })]
@@ -208,6 +210,50 @@ test('a chat in plan mode stays there until its plan is approved', async () => {
   runs.answer(id, next.id, 'deny', '', {})
   await ended(id)
   assert.ok(!existsSync(join(cwd, 'planned.txt')))
+})
+
+const said = async (id: string) => (await items(id)).flatMap(i => (i.k === 'user' ? [i.text] : []))
+
+test('a message sent now cuts the answer short, and goes before the others', async () => {
+  const id = await newChat()
+  await send(id, 'do: talk')
+  const second = await send(id, 'second')
+  const third = await send(id, 'third')
+  await until('text to stream', () => runs.view(id)!.partials.length > 0)
+  // Two taps are one request.
+  await Promise.all([runs.sendNow(id, third), runs.sendNow(id, third)])
+  await ended(id)
+  assert.equal(runs.view(id), null, 'cutting short is no failure')
+  assert.deepEqual(await said(id), ['The first message', 'do: talk', 'third', 'second'])
+  const all = await items(id)
+  assert.ok(!all.some(i => i.k === 'text' && i.text.trim() === words.repeat(8).trim()), 'it was cut short')
+  assert.equal(all.filter(i => i.k === 'text' && i.text === 'Hello.').length, 2, 'both were answered')
+  // Too late, or never there: nothing happens.
+  await runs.sendNow(id, second)
+  await runs.sendNow(id, 'x')
+  assert.equal(runs.view(id), null)
+})
+
+test('sent now at the very start, the first message is still kept', async () => {
+  const id = await newChat()
+  await send(id, 'do: talk')
+  await runs.sendNow(id, await send(id, 'second'))
+  await ended(id)
+  assert.equal(runs.view(id), null)
+  assert.deepEqual(await said(id), ['The first message', 'do: talk', 'second'])
+})
+
+test('sent now while a command waits, the command does not run', async () => {
+  const id = await newChat()
+  await send(id, 'do: run touch skipped.txt')
+  await askOf(id)
+  await runs.sendNow(id, await send(id, 'do: run touch wanted.txt'))
+  // The new message asks again, as any does.
+  const ask = await until('its own question', () => runs.view(id)?.asks.find(a => a.kind === 'tool' && a.detail === 'touch wanted.txt'))
+  runs.answer(id, ask.id, 'allow', '', {})
+  await ended(id)
+  assert.equal(runs.view(id), null)
+  assert.deepEqual([existsSync(join(cwd, 'skipped.txt')), existsSync(join(cwd, 'wanted.txt'))], [false, true])
 })
 
 test('Stop ends the run, and gives back what Claude never got', async () => {

@@ -140,6 +140,11 @@ th { font-weight: 600; }
 
 /* Writing */
 .held { opacity: .75; }
+.waiting-one { display: flex; flex-direction: column; }
+.held-line { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-bottom: -10px; }
+.held-line button { min-height: 44px; padding: 0 4px; color: var(--accent); font-size: 14px; font-weight: 600; }
+.held-line button:disabled { opacity: .6; }
+.waiting-one .error { text-align: right; }
 .composer { padding: 8px 12px calc(env(safe-area-inset-bottom) + 10px); border-top: 1px solid var(--line); }
 .compose { display: flex; align-items: flex-end; gap: 8px; }
 .error { color: var(--bad); font-size: 14px; }

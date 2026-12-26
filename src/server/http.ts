@@ -232,13 +232,15 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       return
     }
     if (!isRead) {
-      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|stop|answer|take)$/.exec(url.pathname) ?? []
+      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|now|stop|answer|take)$/.exec(url.pathname) ?? []
       if (req.method !== 'POST' || !chat || !act) throw new Refusal(404, 'Not found.')
       const body = await readBody(req)
       if (!index.pathOf(chat)) await index.refresh()
       if (!index.get(chat)) throw new Refusal(404, 'This chat is no longer on the PC.')
       if (act === 'send') {
         await runs.send(chat, checkMessage(body))
+      } else if (act === 'now') {
+        await runs.sendNow(chat, String(body.id))
       } else if (act === 'stop') {
         await runs.stop(chat)
       } else if (act === 'take') {

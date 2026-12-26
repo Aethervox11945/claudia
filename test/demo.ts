@@ -126,7 +126,9 @@ function writePlan(body: any): Block[] {
 
 const api = await startMockApi(body => {
   const last = body.messages.filter((m: any) => m.role === 'user').at(-1)
-  const blocks: any[] = Array.isArray(last.content) ? last.content : [{ type: 'text', text: last.content }]
+  const all: any[] = Array.isArray(last.content) ? last.content : [{ type: 'text', text: last.content }]
+  // What was interrupted comes along with the message after it.
+  const blocks = all.slice(all.findLastIndex(b => b.text?.startsWith('[Request interrupted')) + 1)
   const text = JSON.stringify(blocks)
   if (blocks.some(b => b.type === 'tool_result')) {
     if (/plans.+\.md/.test(text) && !/plan mode/i.test(text)) return [use('ExitPlanMode', {})]
