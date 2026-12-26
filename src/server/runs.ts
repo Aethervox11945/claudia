@@ -1,12 +1,13 @@
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { query } from '@anthropic-ai/claude-agent-sdk'
-import type { Options, PermissionResult, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Options, PermissionMode, PermissionResult, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 
 import { EFFORTS } from '../shared/types'
-import type { Ask, ChatState, Choice, Effort, Model, Outgoing, Partial, RunView, Sent } from '../shared/types'
+import type { Approval, Ask, ChatState, Choice, Effort, Model, Outgoing, Partial, RunView, Sent } from '../shared/types'
+import { Approvals } from './approvals'
 import { forThisRun, toAsk } from './asks'
 import { configDir, markLeftOver, readRunning } from './chats'
 import type { ChatIndex, FreshChat, PhoneRuns } from './chats'
@@ -25,6 +26,7 @@ const PROBLEMS: { [result in Closed]?: string } = {
   self: 'Claude Phone itself was started from this chat, so closing it would cut you off. Start Claude Phone in its own terminal first.',
   failed: "Couldn't close this chat on your PC. Close it there instead.",
 }
+const MODES: Record<Approval, PermissionMode> = { ask: 'default', edits: 'acceptEdits', auto: 'auto' }
 const STOP_GRACE = 6000
 const SKIP_WAIT = 3000
 const WATCH_EVERY = 1000
@@ -48,6 +50,8 @@ type Run = {
   isStopping: boolean
   // The current message is being cut short, for the one after it.
   isSkipping: boolean
+  // Only planning, until the plan is approved.
+  isPlanning: boolean
   // Claude Code took the current message.
   isTaken: boolean
   error?: string
@@ -94,6 +98,7 @@ export class Runs implements PhoneRuns {
   private watch: NodeJS.Timeout | undefined
   private known: { login: number; at: number; models: Promise<Model[]> } | undefined
   events: RunEvents | undefined
+  private readonly approvals: Approvals
 
   constructor(
     private readonly index: ChatIndex,
@@ -102,6 +107,18 @@ export class Runs implements PhoneRuns {
     readonly uploads = new Uploads(join(configDir(), 'claude-phone', 'uploads')),
   ) {
     index.phone = this
+    this.approvals = new Approvals(join(dirname(uploads.dir), 'approvals.json'))
+  }
+
+  get approval() {
+    return this.approvals.mode
+  }
+
+  // Holds for what runs already, too, from its next action on.
+  async setApproval(mode: Approval) {
+    this.approvals.set(mode)
+    // One that plans gets it when its plan is approved.
+    await Promise.all([...this.runs.values()].filter(run => run.query && !run.isPlanning && !run.isEnding && !run.isStopping).map(run => run.query!.setPermissionMode(MODES[mode]).catch(() => undefined)))
   }
 
   get isBusy() {
@@ -208,7 +225,7 @@ export class Runs implements PhoneRuns {
     const run: Run = {
       ready: new Promise((ok, no) => (settle = { ok, no })),
       messages: [], partials: [], asks: new Map(), allowed: new Set(),
-      isEnding: false, isStopping: false, isSkipping: false, isTaken: false,
+      isEnding: false, isStopping: false, isSkipping: false, isTaken: false, isPlanning: false,
     }
     run.ready.catch(() => undefined)
     // Holds the chat before the first wait, so two sends can't both start one.
@@ -365,6 +382,7 @@ export class Runs implements PhoneRuns {
 
   private start(chat: string, run: Run, cwd: string, isKnown: boolean, { model, effort, mode }: { model?: string; effort?: Effort; mode?: string }) {
     const first = run.messages[0]!
+    run.isPlanning = mode === 'plan'
     async function* prompts(): AsyncGenerator<SDKUserMessage> {
       let next: Queued | undefined = first
       while (next) {
@@ -381,9 +399,10 @@ export class Runs implements PhoneRuns {
         includePartialMessages: true,
         systemPrompt: { type: 'preset', preset: 'claude_code' },
         settingSources: ['user', 'project', 'local'],
-        // A chat left in plan mode stays there. Any other mode asks: what was
-        // fine to leave unasked at the PC isn't from afar.
-        permissionMode: mode === 'plan' ? 'plan' : 'default',
+        // A chat left in plan mode stays there. Any other goes by what was chosen
+        // on the phone: what was fine to leave unasked at the PC may not be from afar.
+        permissionMode: run.isPlanning ? 'plan' : MODES[this.approval],
+        askWhenAutoModeCannotCheck: true,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
         canUseTool: (name, input, about) => this.ask(chat, run, name, input, about),
@@ -417,6 +436,7 @@ export class Runs implements PhoneRuns {
           run.isTaken = true
         } else if (m.type === 'assistant' && m.parent_tool_use_id === null) {
           run.isTaken = true
+          if (m.message.content.some(b => b.type === 'tool_use' && b.name === 'EnterPlanMode')) run.isPlanning = true
           const isText = m.message.content.some(b => b.type === 'text')
           const partial = isText ? run.partials.find(p => p.id === undefined) : undefined
           if (partial) {
@@ -472,7 +492,7 @@ export class Runs implements PhoneRuns {
 
   private ask(chat: string, run: Run, name: string, input: Json, about: Parameters<typeof toAsk>[2] & { signal: AbortSignal }): Promise<PermissionResult> {
     if (run.isStopping || run.isSkipping) return Promise.resolve({ behavior: 'deny', message: 'Stopped by the user.', interrupt: true })
-    if (run.allowed.has(sameCall(name, input)) || (name === 'Read' && this.uploads.has(input.file_path))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+    if ((run.allowed.has(sameCall(name, input)) && !about.autoModeUnchecked) || (name === 'Read' && this.uploads.has(input.file_path))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
 
     return new Promise(done => {
       const ask = toAsk(name, input, about)
@@ -515,6 +535,9 @@ export class Runs implements PhoneRuns {
       if (ask.scope === undefined) throw new RunRefusal('This can only be allowed one time.')
       if (open.updates.length === 0) run.allowed.add(sameCall(name, input))
       open.answer({ behavior: 'allow', updatedInput: input, ...(open.updates.length > 0 ? { updatedPermissions: open.updates } : {}) })
+    } else if (ask.kind === 'plan') {
+      run.isPlanning = false
+      open.answer({ behavior: 'allow', updatedInput: input, updatedPermissions: [{ type: 'setMode', mode: MODES[this.approval], destination: 'session' }] })
     } else {
       open.answer({ behavior: 'allow', updatedInput: input })
     }

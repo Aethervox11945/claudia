@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib'
 
 import type { Auth } from './auth'
 import type { ChatIndex } from './chats'
-import { EFFORTS, MAX_FILES, MAX_UPLOAD } from '../shared/types'
+import { APPROVALS, EFFORTS, MAX_FILES, MAX_UPLOAD } from '../shared/types'
 import type { Outgoing, Page, Settings } from '../shared/types'
 import { AccountError } from './accounts'
 import type { Accounts } from './accounts'
@@ -196,6 +196,14 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       json(req, res, 200, { ok: true })
       return
     }
+    if (req.method === 'POST' && url.pathname === '/api/approval') {
+      const { mode } = await readBody(req)
+      const approval = APPROVALS.find(a => a === mode)
+      if (!approval) throw new Refusal(400, 'Bad choice.')
+      await runs.setApproval(approval)
+      json(req, res, 200, { ok: true })
+      return
+    }
     if (req.method === 'POST' && url.pathname === '/api/chats') {
       const body = await readBody(req)
       const { chat, folder } = body
@@ -256,6 +264,11 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
 
     if (url.pathname === '/api/accounts') {
       json(req, res, 200, { accounts: await accounts.list() })
+      return
+    }
+
+    if (url.pathname === '/api/approval') {
+      json(req, res, 200, { mode: runs.approval })
       return
     }
 

@@ -58,6 +58,8 @@ export type AskContext = {
   description?: string
   defaultToNo?: boolean
   suppressAlwaysAllowRule?: boolean
+  // Auto mode couldn't check this one: a yes is for this call only.
+  autoModeUnchecked?: true
 }
 
 export function toAsk(name: string, input: Json, about: AskContext): Ask {
@@ -89,7 +91,7 @@ export function toAsk(name: string, input: Json, about: AskContext): Ask {
   if (about.decisionReason) notes.push(about.decisionReason)
   const updates = forThisRun(about.suggestions)
   const purpose = isCommand ? String(input.description ?? '') : ''
-  const mayAlways = !about.suppressAlwaysAllowRule && !about.defaultToNo
+  const mayAlways = !about.suppressAlwaysAllowRule && !about.autoModeUnchecked && !about.defaultToNo
 
   return {
     id,

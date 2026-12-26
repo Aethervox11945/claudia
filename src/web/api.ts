@@ -1,4 +1,4 @@
-import type { Account, Append, Chat, Choice, Delta, Device, Folder, Item, Model, Outgoing, Page, RunChange, Settings } from '../shared/types'
+import type { Approval, Account, Append, Chat, Choice, Delta, Device, Folder, Item, Model, Outgoing, Page, RunChange, Settings } from '../shared/types'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -42,6 +42,10 @@ export const sendMessage = (chat: string, message: Outgoing) => post(`/api/chats
 export const loadFolders = () => call<{ folders: Folder[] }>('/api/folders').then(f => f.folders)
 
 export const beginChat = (chat: string, folder: string, message: Outgoing) => post('/api/chats', { ...message, chat, folder })
+
+export const loadApproval = () => call<{ mode: Approval }>('/api/approval').then(a => a.mode)
+
+export const saveApproval = (mode: Approval) => post('/api/approval', { mode })
 
 export const loadModels = () => call<{ models: Model[] }>('/api/models').then(m => m.models)
 

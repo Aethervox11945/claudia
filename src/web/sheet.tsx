@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Ask, Choice } from '../shared/types'
 import { answerAsk, ApiError } from './api'
+import { ApprovalSheet, useApproval } from './approvals'
 import { Diff } from './chat'
 import { Choices, newDraft } from './choices'
 import { Code } from './copy'
@@ -14,6 +15,8 @@ export function AskSheet({ chat, folder, ask, left }: { chat: string; folder: st
   const [error, setError] = useState('')
   const [isSaying, setSaying] = useState(false)
   const [note, setNote] = useState('')
+  const [isChoosing, setChoosing] = useState(false)
+  const mode = useApproval()
   const [draft, setDraft] = useState(() => newDraft(ask.kind === 'question' ? ask.questions : []))
   const dialog = useRef<HTMLDialogElement>(null)
 
@@ -85,11 +88,15 @@ export function AskSheet({ chat, folder, ask, left }: { chat: string; folder: st
         </> : ask.kind === 'tool' ? <>
           {ask.scope && button('run', 'Allow for this run', 'wide')}
           <div class="pair-of">{button('deny', "Don't allow")}{button('allow', 'Allow', ask.isRisky ? '' : 'main')}</div>
-          <button class="quiet" onClick={() => setSaying(true)}>Don't allow, and say why</button>
+          <div class="quiet-pair">
+            <button class="quiet" onClick={() => setSaying(true)}>Say why not</button>
+            {mode && mode !== 'auto' && <button class="quiet" onClick={() => setChoosing(true)}>Ask me less often</button>}
+          </div>
         </> : (
           <div class="pair-of"><button class="button" onClick={() => setSaying(true)}>Keep planning</button>{button('allow', 'Go ahead', 'main')}</div>
         )}
       </footer>
+      {isChoosing && mode && <ApprovalSheet mode={mode} onClose={() => setChoosing(false)} />}
     </dialog>
   )
 }

@@ -344,3 +344,10 @@ button.choice:active, .choice[aria-pressed=true] { background: var(--soft); }
 .asked .mark { flex: none; width: 18px; text-align: center; }
 .asked .picked { color: var(--text); font-weight: 600; }
 .asked .picked .mark { color: var(--accent); }
+
+/* When Claude asks */
+.mode { display: flex; align-items: center; gap: 5px; flex: none; min-height: 44px; padding: 0 8px; color: var(--muted); font-size: 14px; }
+.mode svg { width: 18px; }
+.mode.auto { color: var(--accent); }
+.mode:disabled { opacity: .5; }
+.quiet-pair { display: flex; justify-content: center; gap: 28px; }

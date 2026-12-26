@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Outgoing, RunView, Settings } from '../shared/types'
+import { ApprovalButton } from './approvals'
 import { ApiError, loadSettings, sendMessage, stopRun } from './api'
 import { Attachments, useAttachments } from './attach'
 import type { Attached } from './attach'
@@ -165,8 +166,9 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
         <div class="compose-tools">
         <button class="add" aria-label="Attach photos or files" disabled={isSending || !isOnline} onClick={() => picker.current?.click()}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>
         <button class="model" disabled={isRunning || isSending || !isOnline} aria-label={`Model and effort: ${describe(now, pick)}`} onClick={() => setPicking(true)}>
-          <span>{describe(now, pick)}</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
+          <span>{describe(now, pick).replace(/ effort$/, '')}</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
         </button>
+        <ApprovalButton isOnline={isOnline} />
         {(!isEmpty || !isRunning) && (
           <button class="send" aria-label="Send" onClick={send} disabled={!canSend}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5" /></svg>

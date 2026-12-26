@@ -102,6 +102,10 @@ export type Device = { id: string; name: string; addedAt: number; seenAt?: numbe
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export type Effort = (typeof EFFORTS)[number]
 
+// How much Claude may do without asking the phone.
+export const APPROVALS = ['ask', 'edits', 'auto'] as const
+export type Approval = (typeof APPROVALS)[number]
+
 // `id` is what the transcript calls it, `value` what to ask for.
 export type Model = { value: string; id?: string; name: string; about: string; efforts: Effort[] }
 

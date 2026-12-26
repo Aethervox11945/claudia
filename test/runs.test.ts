@@ -332,6 +332,78 @@ test('what is approved is what is shown', () => {
   assert.ok(risky.kind === 'tool' && risky.scope === undefined && risky.isRisky)
 })
 
+test('with edits allowed, files change unasked and commands still ask', async () => {
+  const id = await newChat()
+  await runs.setApproval('edits')
+  try {
+    rmSync(join(cwd, 'w.txt'), { force: true })
+    await send(id, 'do: write')
+    await ended(id)
+    assert.ok(existsSync(join(cwd, 'w.txt')))
+    await send(id, 'do: run node -e 1')
+    runs.answer(id, (await askOf(id)).id, 'deny', '', {})
+    await ended(id)
+    // Kept for the next start.
+    assert.equal(new Runs(index).approval, 'edits')
+  } finally {
+    await runs.setApproval('ask')
+  }
+})
+
+test('changed while Claude works, it holds from the next action on', async () => {
+  const id = await newChat()
+  await send(id, 'do: run node -e 1')
+  const ask = await askOf(id)
+  await send(id, 'do: write')
+  rmSync(join(cwd, 'w.txt'), { force: true })
+  await runs.setApproval('edits')
+  try {
+    // What was asked already still waits for its answer.
+    assert.equal(runs.view(id)?.asks[0]?.id, ask.id)
+    runs.answer(id, ask.id, 'deny', '', {})
+    await ended(id)
+    assert.ok(existsSync(join(cwd, 'w.txt')))
+  } finally {
+    await runs.setApproval('ask')
+  }
+})
+
+test('auto runs harmless commands, and asks where it cannot check', async () => {
+  const id = await newChat()
+  await runs.setApproval('auto')
+  try {
+    await send(id, 'do: run touch auto.txt')
+    await ended(id)
+    assert.ok(existsSync(join(cwd, 'auto.txt')))
+    await send(id, 'do: run node -e 1')
+    const ask = await askOf(id)
+    // This check is missing with the mock API. A yes is for this one time.
+    assert.ok(ask.kind === 'tool' && ask.scope === undefined)
+    assert.throws(() => runs.answer(id, ask.id, 'run', '', {}), /one time/)
+    runs.answer(id, ask.id, 'allow', '', {})
+    await ended(id)
+  } finally {
+    await runs.setApproval('ask')
+  }
+})
+
+test('a chat that plans keeps to it, and goes on as chosen after a yes', async () => {
+  const id = await newChat(cwd, 'plan')
+  await runs.setApproval('edits')
+  try {
+    await send(id, 'do: plan')
+    const ask = await askOf(id)
+    assert.equal(ask.kind, 'plan')
+    runs.answer(id, ask.id, 'allow', '', {})
+    // It touches a file, which counts as an edit.
+    await ended(id)
+    assert.ok(existsSync(join(cwd, 'planned.txt')))
+  } finally {
+    await runs.setApproval('ask')
+    rmSync(join(cwd, 'planned.txt'), { force: true })
+  }
+})
+
 test('a run never gets more than its own, temporary permissions', () => {
   const rule = { type: 'addRules' as const, rules: [{ toolName: 'Bash', ruleContent: 'ls' }], behavior: 'allow' as const, destination: 'userSettings' as const }
   assert.deepEqual(forThisRun([rule, { type: 'setMode', mode: 'bypassPermissions', destination: 'session' }, { type: 'setMode', mode: 'auto', destination: 'session' }, { ...rule, behavior: 'deny' }, { type: 'removeRules', rules: rule.rules, behavior: 'deny', destination: 'session' }]), [{ ...rule, destination: 'session' }])

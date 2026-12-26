@@ -112,6 +112,16 @@ test('a worktree is offered as its project', async () => {
   assert.ok(chat && chat.folder === 'site' && chat.project === site)
 })
 
+test('how much is asked is changed only from this page, and to what exists', async () => {
+  assert.deepEqual((await call('/api/approval')).body, { mode: 'ask' })
+  assert.equal((await call('/api/approval', { mode: 'bypassPermissions' })).status, 400)
+  const from = (headers: Record<string, string>) => fetch(`${origin}/api/approval`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{"mode":"auto"}' }).then(r => r.status)
+  assert.equal(await from({ origin, 'x-claude-phone': '1' }), 401)
+  assert.equal(await from({ cookie, origin: 'https://evil.example', 'x-claude-phone': '1' }), 403)
+  assert.equal(await from({ cookie, origin }), 403)
+  assert.deepEqual((await call('/api/approval')).body, { mode: 'ask' })
+})
+
 test('a new chat is there at once, streams, and can be gone on with', async () => {
   const chat = randomUUID()
   const id = randomUUID()
