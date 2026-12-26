@@ -1,0 +1,84 @@
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
+
+const CODE_LIFE = 10 * 60_000
+const MAX_WRONG = 5
+// No letters or digits that look alike.
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
+export type Device = { id: string; name: string; hash: string; addedAt: number }
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest()
+
+const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b)
+
+export class Auth {
+  private devices: Device[] = []
+  private code: { hash: Buffer; expiresAt: number; wrong: number } | undefined
+
+  constructor(private readonly file: string, private readonly now: () => number = Date.now) {
+    let raw: string
+    try {
+      raw = readFileSync(file, 'utf8')
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw e
+    }
+    this.devices = JSON.parse(raw).devices
+  }
+
+  private save() {
+    mkdirSync(dirname(this.file), { recursive: true })
+    const temporary = `${this.file}.${process.pid}.tmp`
+    writeFileSync(temporary, `${JSON.stringify({ devices: this.devices }, null, 2)}\n`, { mode: 0o600 })
+    renameSync(temporary, this.file)
+  }
+
+  // Replaces any earlier code.
+  newCode(): string {
+    const code = Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
+    this.code = { hash: sha256(code), expiresAt: this.now() + CODE_LIFE, wrong: 0 }
+
+    return code
+  }
+
+  // The key for a device that brought the right code, or undefined.
+  pair(code: string, name: string): string | undefined {
+    if (!this.code) return undefined
+    if (this.now() >= this.code.expiresAt) {
+      this.code = undefined
+      return undefined
+    }
+    if (!same(sha256(code.toUpperCase().replace(/[^A-Z0-9]/g, '')), this.code.hash)) {
+      if (++this.code.wrong >= MAX_WRONG) this.code = undefined
+      return undefined
+    }
+    this.code = undefined
+    const key = randomBytes(32).toString('base64url')
+    this.devices.push({ id: randomUUID(), name: name.slice(0, 60) || 'Phone', hash: sha256(key).toString('hex'), addedAt: this.now() })
+    this.save()
+
+    return key
+  }
+
+  deviceOf(key: string | undefined): Device | undefined {
+    if (!key) return undefined
+    const hash = sha256(key)
+
+    return this.devices.find(d => same(Buffer.from(d.hash, 'hex'), hash))
+  }
+
+  list() {
+    return this.devices.map(({ id, name, addedAt }) => ({ id, name, addedAt }))
+  }
+
+  remove(id: string): boolean {
+    const left = this.devices.filter(d => d.id !== id)
+    if (left.length === this.devices.length) return false
+    this.devices = left
+    this.save()
+
+    return true
+  }
+}

@@ -1,0 +1,172 @@
+import assert from 'node:assert/strict'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { createServer } from 'node:net'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+
+import { Auth } from '../src/server/auth'
+import { ChatIndex } from '../src/server/chats'
+import { createHelper } from '../src/server/http'
+import { Live } from '../src/server/live'
+import { prompt, says, toText } from './lines'
+
+const config = mkdtempSync(join(tmpdir(), 'phone-h-'))
+process.env.CLAUDE_CONFIG_DIR = config
+const ID = '11111111-1111-4111-8111-111111111111'
+const project = join(config, 'projects', 'C--work')
+const chatFile = join(project, `${ID}.jsonl`)
+const deviceFile = join(config, 'claude-phone', 'devices.json')
+
+const PUBLIC = 'https://my-pc.example.ts.net'
+let port: number
+let server: ReturnType<typeof createHelper>
+const auth = new Auth(deviceFile)
+const index = new ChatIndex()
+const live = new Live(index)
+
+type Answer = { status: number; headers: Record<string, any>; body: string }
+const ask = (method: string, path: string, headers: Record<string, string> = {}, body?: string) =>
+  new Promise<Answer>((done, fail) => {
+    const req = request({ host: '127.0.0.1', port, method, path, headers: { host: `localhost:${port}`, ...headers } }, res => {
+      let text = ''
+      res.on('data', d => (text += d)).on('end', () => done({ status: res.statusCode!, headers: res.headers, body: text }))
+    })
+    req.on('error', fail)
+    req.end(body)
+  })
+const post = (origin = `http://localhost:${port}`) => ({ origin, 'x-claude-phone': '1', 'content-type': 'application/json' })
+const pair = (code: string, headers: Record<string, string> = post()) => ask('POST', '/api/pair', headers, JSON.stringify({ code, name: 'Test' }))
+
+before(async () => {
+  mkdirSync(project, { recursive: true })
+  writeFileSync(chatFile, toText([{ ...prompt('Fix the login'), cwd: 'C:\\work', sessionId: ID }, says('Done')]))
+  const probe = createServer().listen(0, '127.0.0.1')
+  await new Promise(r => probe.once('listening', r))
+  port = (probe.address() as AddressInfo).port
+  await new Promise(r => probe.close(r))
+  server = createHelper({ auth, index, live, webDir: 'dist/web', port, publicUrl: PUBLIC })
+  await new Promise<void>(r => server.listen(port, '127.0.0.1', r))
+})
+after(() => {
+  live.close()
+  server.close()
+  rmSync(config, { recursive: true, force: true })
+})
+
+async function paired(headers?: Record<string, string>) {
+  const answer = await pair(auth.newCode(), headers)
+  assert.equal(answer.status, 200)
+  return answer.headers['set-cookie'][0] as string
+}
+
+test('nothing about chats is given without pairing', async () => {
+  for (const path of ['/api/devices', '/api/events', `/api/chats/${ID}/messages`, `/api/chats/${ID}/line?at=0`, '/api/nope'])
+    assert.equal((await ask('GET', path)).status, 401, path)
+  assert.equal((await ask('GET', '/api/devices', { cookie: 'claude_phone=wrong' })).status, 401)
+  assert.equal((await ask('GET', '/')).status, 200)
+})
+
+test('unknown hosts are refused', async () => {
+  for (const host of ['evil.example', `evil.example:${port}`, 'localhost', '127.0.0.1:1'])
+    assert.equal((await ask('GET', '/', { host })).status, 421, host)
+  assert.equal((await ask('GET', '/', { host: 'my-pc.example.ts.net' })).status, 200)
+})
+
+test('cross-site requests are refused, even with a good code', async () => {
+  const code = auth.newCode()
+  const { origin, ...noOrigin } = post()
+  assert.ok(origin)
+  assert.equal((await pair(code, post('https://evil.example'))).status, 403)
+  assert.equal((await pair(code, noOrigin)).status, 403)
+  assert.equal((await pair(code, { origin: `http://localhost:${port}`, 'content-type': 'application/json' })).status, 403)
+  assert.equal((await pair(code, { ...post(), 'content-type': 'text/plain' })).status, 415)
+  assert.equal((await pair(code)).status, 200)
+})
+
+test('the cookie is locked down, and only a hash of the key is stored', async () => {
+  const local = await paired()
+  assert.match(local, /HttpOnly; SameSite=Strict/)
+  const remote = await paired({ ...post(PUBLIC), host: 'my-pc.example.ts.net' })
+  assert.match(remote, /; Secure$/)
+  const key = /=([^;]+)/.exec(remote)![1]!
+  assert.ok(!readFileSync(deviceFile, 'utf8').includes(key))
+})
+
+test('a pairing code works once, for 10 minutes, and dies after 5 wrong tries', () => {
+  let now = 1_000_000
+  const a = new Auth(join(config, 'other.json'), () => now)
+  assert.equal(a.pair('AAAAAAAAAA', 'x'), undefined)
+  const once = a.newCode()
+  assert.ok(a.pair(`${once.slice(0, 5)}-${once.slice(5).toLowerCase()}`, 'x'))
+  assert.equal(a.pair(once, 'x'), undefined)
+  const late = a.newCode()
+  now += 10 * 60_000
+  assert.equal(a.pair(late, 'x'), undefined)
+  const guessed = a.newCode()
+  for (let i = 0; i < 5; i++) assert.equal(a.pair('0000000000', 'x'), undefined)
+  assert.equal(a.pair(guessed, 'x'), undefined)
+  const fourWrong = a.newCode()
+  for (let i = 0; i < 4; i++) a.pair('0000000000', 'x')
+  assert.ok(a.pair(fourWrong, 'x'))
+})
+
+test('every answer carries the strict policy, and paths stay inside', async () => {
+  for (const path of ['/', '/api/devices', '/nope']) {
+    const { headers } = await ask('GET', path)
+    assert.match(headers['content-security-policy'], /default-src 'none'; script-src 'self'/)
+    assert.doesNotMatch(headers['content-security-policy'], /unsafe/)
+    assert.equal(headers['x-content-type-options'], 'nosniff')
+  }
+  const cookie = (await paired()).split(';')[0]!
+  for (const path of ['/../package.json', '/..%2fpackage.json', '/server.mjs', '/api/chats/..%2f..%2fx/messages', '/api/chats/abc/messages'])
+    assert.equal((await ask('GET', path, { cookie })).status, 404, path)
+  assert.equal((await ask('GET', `/api/chats/${ID}/messages?before=-1`, { cookie })).status, 400)
+})
+
+function listen(cookie: string, path: string, headers: Record<string, string> = {}) {
+  let text = ''
+  let isEnded = false
+  const req = request({ host: '127.0.0.1', port, path, headers: { host: `localhost:${port}`, cookie, ...headers } }, res => {
+    res.on('data', d => (text += d)).on('close', () => (isEnded = true))
+  })
+  req.on('error', () => (isEnded = true))
+  req.end()
+  const until = async (check: () => boolean) => {
+    for (let i = 0; i < 100 && !check(); i++) await new Promise(r => setTimeout(r, 50))
+    assert.ok(check(), `nothing matched in: ${text.slice(0, 500)}`)
+  }
+  return { until, text: () => text, ended: () => isEnded, close: () => req.destroy() }
+}
+
+test('live updates resume where they stopped, and stop costing anything after', async () => {
+  const cookie = (await paired()).split(';')[0]!
+  const page = JSON.parse((await ask('GET', `/api/chats/${ID}/messages`, { cookie })).body)
+  assert.deepEqual(page.items.map((i: any) => i.text), ['Fix the login', 'Done'])
+  const first = listen(cookie, `/api/events?chat=${ID}&from=${page.end}`)
+  await first.until(() => first.text().includes('"folder":"work"'))
+  appendFileSync(chatFile, toText([says('while watching')]))
+  await first.until(() => first.text().includes('while watching'))
+  const position = /id: (\d+)/.exec(first.text())![1]!
+  first.close()
+  appendFileSync(chatFile, toText([says('while asleep')]))
+  const second = listen(cookie, `/api/events?chat=${ID}&from=0`, { 'last-event-id': position })
+  await second.until(() => second.text().includes('while asleep'))
+  assert.ok(!second.text().includes('while watching'))
+  second.close()
+  for (let i = 0; i < 40 && live.watching > 0; i++) await new Promise(r => setTimeout(r, 25))
+  assert.equal(live.watching, 0)
+})
+
+test('a removed device is cut off at once', async () => {
+  const cookie = (await paired()).split(';')[0]!
+  const { current } = JSON.parse((await ask('GET', '/api/devices', { cookie })).body)
+  const stream = listen(cookie, '/api/events')
+  await stream.until(() => stream.text().includes('event: chats'))
+  assert.equal((await ask('DELETE', `/api/devices/${current}`, { cookie })).status, 403)
+  assert.equal((await ask('DELETE', `/api/devices/${current}`, { cookie, ...post() })).status, 200)
+  await stream.until(stream.ended)
+  assert.equal((await ask('GET', '/api/devices', { cookie })).status, 401)
+})

@@ -1,0 +1,117 @@
+import type { Append, Chat, Item, Page } from '../shared/types'
+
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const answer = await fetch(path, { ...init, signal: AbortSignal.timeout(20_000) })
+  const body = await answer.json().catch(() => ({}))
+  if (!answer.ok) throw new ApiError(answer.status, body.error ?? 'Something went wrong.')
+
+  return body as T
+}
+
+export const checkPaired = () => call<unknown>('/api/devices')
+
+export const pair = (code: string, name: string) =>
+  call<unknown>('/api/pair', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-claude-phone': '1' },
+    body: JSON.stringify({ code, name }),
+  })
+
+export const loadPage = (chat: string, before?: number) =>
+  call<Page>(`/api/chats/${chat}/messages${before === undefined ? '' : `?before=${before}`}`)
+
+export const loadLine = (chat: string, at: number) => call<{ items: Item[] }>(`/api/chats/${chat}/line?at=${at}`)
+
+export type Handlers = {
+  chats(change: { full: boolean; changed: Chat[]; gone: string[] }): void
+  append(append: Append): void
+  reset(chat: string): void
+  online(isOnline: boolean): void
+  unpaired(): void
+}
+
+// The one live connection. It resumes from the last position that arrived, so
+// a phone waking up misses nothing and gets nothing twice.
+export class Connection {
+  private source: EventSource | undefined
+  private retry: number | undefined
+  private wait = 500
+  private heard = Date.now()
+  private chat: string | undefined
+  private from = 0
+
+  constructor(private readonly on: Handlers) {
+    // A sleeping phone's connection can look alive for minutes.
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && this.source && Date.now() - this.heard > 45_000) this.open()
+    }, 5000)
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.close()
+      else this.open()
+    })
+    addEventListener('online', () => this.open())
+  }
+
+  follow(chat: string | undefined, from = 0) {
+    this.chat = chat
+    this.from = from
+    this.open()
+  }
+
+  close() {
+    clearTimeout(this.retry)
+    this.source?.close()
+    this.source = undefined
+  }
+
+  open() {
+    this.close()
+    this.heard = Date.now()
+    const chat = this.chat
+    const source = new EventSource(chat ? `/api/events?chat=${chat}&from=${this.from}` : '/api/events')
+    this.source = source
+    const listen = (name: string, act: (data: any) => void) =>
+      source.addEventListener(name, e => {
+        if (this.source !== source) return
+        this.heard = Date.now()
+        act(JSON.parse((e as MessageEvent<string>).data))
+      })
+    listen('beat', () => undefined)
+    listen('chats', data => {
+      this.wait = 500
+      this.on.online(true)
+      this.on.chats(data)
+    })
+    listen('append', (data: Append) => {
+      if (data.chat !== this.chat || data.end <= this.from) return
+      this.from = data.end
+      this.on.append(data)
+    })
+    listen('reset', data => this.on.reset(data.chat))
+    source.onerror = () => {
+      if (this.source !== source) return
+      this.close()
+      this.on.online(false)
+      this.retry = window.setTimeout(() => void this.again(), this.wait)
+      this.wait = Math.min(this.wait * 2, 8000)
+    }
+  }
+
+  private async again() {
+    try {
+      await checkPaired()
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        this.on.unpaired()
+        return
+      }
+    }
+    if (document.visibilityState === 'visible') this.open()
+  }
+}

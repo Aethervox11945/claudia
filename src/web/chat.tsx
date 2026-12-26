@@ -1,0 +1,299 @@
+import { memo } from 'preact/compat'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { Append, Chat, Cut, DiffLine, Item } from '../shared/types'
+import { ApiError, loadLine, loadPage } from './api'
+import type { Connection } from './api'
+import { Markdown } from './markdown'
+import { summarize, toRows } from './rows'
+import type { Call, Row } from './rows'
+
+const SHORT_DIFF = 8
+const MANY = 900
+const KEEP = 400
+
+const Chevron = ({ isOpen }: { isOpen: boolean }) => (
+  <svg class={isOpen ? 'chev up' : 'chev'} viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
+)
+
+function Diff({ lines }: { lines: DiffLine[] }) {
+  const mark = { add: '+', del: '−', same: '', gap: '' }
+  const said = { add: 'Added: ', del: 'Removed: ', same: '', gap: '' }
+  return (
+    <div class="diff">
+      {lines.map(l => l.kind === 'gap'
+        ? <div class="gap" />
+        : <div class={l.kind}><i aria-hidden="true">{mark[l.kind]}</i><span><span class="sr">{said[l.kind]}</span>{l.text || ' '}</span></div>)}
+    </div>
+  )
+}
+
+// Loads what was too long to send along.
+function useFull(chat: string, call: Call) {
+  const [full, setFull] = useState<Call>()
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const isCut = !full && (call.tool.cut || call.result?.cut === true)
+  const load = async () => {
+    setState('busy')
+    try {
+      const [tool, result] = await Promise.all([loadLine(chat, call.tool.at), call.result && loadLine(chat, call.result.at)])
+      setFull({
+        tool: (tool.items.find(i => i.k === 'tool' && i.id === call.tool.id) as Call['tool']) ?? call.tool,
+        result: (result?.items.find(i => i.k === 'result' && i.id === call.tool.id) as Call['result']) ?? call.result,
+      })
+      setState('idle')
+    } catch {
+      setState('failed')
+    }
+  }
+  const more = isCut && (
+    <button class="quiet" onClick={load} disabled={state === 'busy'}>
+      {state === 'busy' ? 'Loading' : state === 'failed' ? "Couldn't load the rest. Try again" : 'Load the rest'}
+    </button>
+  )
+
+  return { call: full ?? call, more }
+}
+
+function CallBody({ chat, call: given }: { chat: string; call: Call }) {
+  const { call, more } = useFull(chat, given)
+  return (
+    <div class="call-body">
+      {call.tool.detail && <pre tabIndex={0}><code>{call.tool.detail}</code></pre>}
+      {call.result?.text && <pre tabIndex={0} class={call.result.error ? 'out bad' : 'out'}><code>{call.result.text}</code></pre>}
+      {!call.result && <p class="sub">No result yet</p>}
+      {more}
+    </div>
+  )
+}
+
+function CallLine({ chat, call }: { chat: string; call: Call }) {
+  const [isOpen, setOpen] = useState(false)
+  return (
+    <div>
+      <button class="fold" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
+        <span>{call.tool.label}{call.result?.error && <em> (failed)</em>}</span><Chevron isOpen={isOpen} />
+      </button>
+      {isOpen && <CallBody chat={chat} call={call} />}
+    </div>
+  )
+}
+
+const sameCall = (a: Call, b: Call) => a.tool === b.tool && a.result === b.result
+
+const Tools = memo(function Tools({ chat, calls }: { chat: string; calls: Call[] }) {
+  const [isOpen, setOpen] = useState(false)
+  if (calls.length === 1) return <CallLine chat={chat} call={calls[0]!} />
+  const failed = calls.filter(c => c.result?.error).length
+  return (
+    <div>
+      <button class="fold" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
+        <span>{summarize(calls)}{failed > 0 && <em> ({failed} failed)</em>}</span><Chevron isOpen={isOpen} />
+      </button>
+      {isOpen && <div class="calls">{calls.map(c => <CallLine key={c.tool.id} chat={chat} call={c} />)}</div>}
+    </div>
+  )
+}, (a, b) => a.chat === b.chat && a.calls.length === b.calls.length && a.calls.every((c, i) => sameCall(c, b.calls[i]!)))
+
+const Edit = memo(function Edit({ chat, call: given }: { chat: string; call: Call }) {
+  const { call, more } = useFull(chat, given)
+  const [isAll, setAll] = useState(false)
+  // A whole new file has no patch, only what was written.
+  const lines = call.result?.diff ?? call.tool.diff ?? []
+  const added = lines.filter(l => l.kind === 'add').length
+  const removed = lines.filter(l => l.kind === 'del').length
+  const isLong = lines.length > SHORT_DIFF + 2
+  const failed = call.result?.error
+  return (
+    <div>
+      <p class="edit-head"><span>{call.tool.label}{failed && <em> (failed)</em>}</span><span>{[added && `${added} added`, removed && `${removed} removed`].filter(Boolean).join(', ')}</span></p>
+      <Diff lines={isLong && !isAll ? lines.slice(0, SHORT_DIFF) : lines} />
+      {isLong && <button class="quiet" onClick={() => setAll(!isAll)}>{isAll ? 'Show less' : `Show all ${lines.length} lines`}</button>}
+      {(isAll || !isLong) && more}
+      {failed && call.result?.text && <pre class="out bad" tabIndex={0}><code>{call.result.text}</code></pre>}
+    </div>
+  )
+}, (a, b) => a.chat === b.chat && sameCall(a.call, b.call))
+
+const Prompt = memo(function Prompt({ item }: { item: Extract<Item, { k: 'user' }> }) {
+  return (
+    <div class="mine">
+      {item.text}
+      {item.images > 0 && <span class="sub">{item.images === 1 ? 'Image attached' : `${item.images} images attached`}</span>}
+    </div>
+  )
+})
+
+function RowView({ chat, row }: { chat: string; row: Row }) {
+  if (row.k === 'tools') return <Tools chat={chat} calls={row.calls} />
+  if (row.k === 'edit') return <Edit chat={chat} call={row.call} />
+  if (row.item.k === 'user') return <Prompt item={row.item} />
+  if (row.item.k === 'text') return <Markdown text={row.item.text} />
+
+  return <p class="note">{row.item.k === 'note' && row.item.text}</p>
+}
+
+type Data = { items: Item[]; cuts: Cut[]; start: number; more: boolean }
+
+export type ChatHooks = { append?: (a: Append) => void; reset?: () => void }
+
+export function ChatView({ id, chat, isOnline, connection, hooks }: {
+  id: string
+  chat: Chat | undefined
+  isOnline: boolean
+  connection: Connection
+  hooks: ChatHooks
+}) {
+  const [data, setData] = useState<Data>()
+  const [error, setError] = useState<string>()
+  const [older, setOlder] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const [isAtEnd, setAtEnd] = useState(true)
+  const [hasNew, setHasNew] = useState(false)
+  const scroller = useRef<HTMLElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const atEnd = useRef(true)
+  const isLoading = useRef(false)
+  // The height below the first message, to hold the view while older ones land above.
+  const below = useRef<number | undefined>(undefined)
+
+  const toEnd = (isSmooth = false) => {
+    const el = scroller.current
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: isSmooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' })
+  }
+
+  const load = useCallback(async () => {
+    setError(undefined)
+    try {
+      const page = await loadPage(id)
+      setData({ items: page.items, cuts: page.cuts, start: page.start, more: page.more })
+      atEnd.current = true
+      connection.follow(id, page.end)
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Can't reach your PC.")
+      // The list still updates, and tells when the PC is back.
+      connection.follow(undefined)
+    }
+  }, [id])
+
+  useEffect(() => {
+    hooks.append = a => {
+      if (!atEnd.current && a.items.length > 0) setHasNew(true)
+      setData(d => {
+        if (!d) return d
+        let items = [...d.items, ...a.items]
+        let { start, more } = d
+        if (items.length > MANY && atEnd.current) {
+          items = items.slice(-KEEP)
+          // Whole lines only, so that loading older ones meets this one exactly.
+          const first = items[0]!
+          if (first.n > 0) items = items.filter(i => i.at !== first.at)
+          start = items[0]!.at
+          more = true
+        }
+        return { items, cuts: [...d.cuts, ...a.cuts], start, more }
+      })
+    }
+    hooks.reset = () => void load()
+    void load()
+    return () => {
+      hooks.append = hooks.reset = undefined
+      connection.follow(undefined)
+    }
+  }, [id])
+
+  // A first load that failed goes again once the PC is back.
+  useEffect(() => {
+    if (isOnline && error && !data) void load()
+  }, [isOnline])
+
+  const loadOlder = useCallback(async (isRetry = false) => {
+    if (!data?.more || isLoading.current || (older === 'failed' && !isRetry)) return
+    isLoading.current = true
+    setOlder('busy')
+    try {
+      const page = await loadPage(id, data.start)
+      const el = scroller.current
+      if (el) below.current = el.scrollHeight - el.scrollTop
+      setData(d => d && { items: [...page.items, ...d.items], cuts: [...page.cuts, ...d.cuts], start: page.start, more: page.more })
+      setOlder('idle')
+    } catch {
+      setOlder('failed')
+    } finally {
+      isLoading.current = false
+    }
+  }, [id, data, older])
+
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el || !data) return
+    if (atEnd.current) toEnd()
+    else if (below.current !== undefined) el.scrollTop = el.scrollHeight - below.current
+    below.current = undefined
+    // A page can hold little to show; go on until the screen is full.
+    if (data.more && el.scrollTop < 800) void loadOlder()
+  }, [data])
+
+  // Text settling in, a fold opening or the keyboard must not lose the end.
+  useEffect(() => {
+    if (!content.current || !scroller.current) return
+    const watcher = new ResizeObserver(() => atEnd.current && toEnd())
+    watcher.observe(content.current)
+    watcher.observe(scroller.current)
+    return () => watcher.disconnect()
+  }, [data === undefined])
+
+  const onScroll = () => {
+    const el = scroller.current!
+    const now = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+    atEnd.current = now
+    if (now !== isAtEnd) setAtEnd(now)
+    if (now && hasNew) setHasNew(false)
+    if (el.scrollTop < 800) void loadOlder()
+  }
+
+  const rows = useMemo(() => (data ? toRows(data.items, data.cuts) : []), [data])
+  const state = chat?.state ?? 'closed'
+  // Claude Code runs calls in order, so it asks about the first unanswered one.
+  const asked = useMemo(() => {
+    if (state !== 'waiting' || !data) return undefined
+    const answered = new Set(data.items.map(i => (i.k === 'result' ? i.id : '')))
+    const turn = data.items.findLastIndex(i => i.k === 'user')
+    return data.items.slice(turn + 1).find(i => i.k === 'tool' && !answered.has(i.id))
+  }, [state, data])
+
+  return (
+    <>
+      <header class="top">
+        <a class="back" href="#/" aria-label="Back to chats" onClick={e => { if (history.state?.inApp) { e.preventDefault(); history.back() } }}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4-6 6 6 6" /></svg>
+        </a>
+        <div><h1 class="title">{chat?.title ?? 'Chat'}</h1><p class="sub">{chat?.folder}</p></div>
+      </header>
+      {!isOnline && <p class="offline" role="status">Can't reach your PC. Trying again.</p>}
+      <main class="scroll thread" ref={scroller} onScroll={onScroll}>
+        {error && !data && <div class="hint"><p>{error}</p><button class="button" onClick={load}>Try again</button></div>}
+        {!error && !data && <p class="hint late">Loading messages</p>}
+        {data && (
+          <div class="rows" ref={content}>
+            {older === 'failed' && <button class="quiet" onClick={() => void loadOlder(true)}>Couldn't load older messages. Try again</button>}
+            {data.more && older !== 'failed' && <p class="note">Loading older messages</p>}
+            {rows.map(row => <RowView key={row.key} chat={id} row={row} />)}
+            {!data.more && rows.length === 0 && <p class="hint">Nothing has been said in this chat yet.</p>}
+          </div>
+        )}
+      </main>
+      {data && !isAtEnd && (
+        <div class="latest"><button onClick={() => toEnd(true)}>{hasNew ? 'New messages' : 'Latest'}</button></div>
+      )}
+      {state !== 'closed' && (
+        <div class={`status ${state}`} role="status">
+          {state === 'working' && <p><span class="pulse" aria-hidden="true" />Working on your PC</p>}
+          {state === 'open' && <p>Open on your PC</p>}
+          {state === 'waiting' && <>
+            <p class="needs">Claude needs your answer on the PC</p>
+            {asked?.k === 'tool' && <><p class="sub">{asked.label}</p>{asked.detail && <pre tabIndex={0}><code>{asked.detail}</code></pre>}</>}
+          </>}
+        </div>
+      )}
+    </>
+  )
+}

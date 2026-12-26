@@ -1,0 +1,133 @@
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { basename, join } from 'node:path'
+import { getSessionInfo, listSessions } from '@anthropic-ai/claude-agent-sdk'
+import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk'
+
+import type { Chat, ChatState } from '../shared/types'
+
+export const configDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+
+const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export type Running = { pid: number; sessionId: string; startedAt: number; status?: string; entrypoint?: string }
+
+type Known = { path: string; size: number; mtime: number; info?: SDKSessionInfo }
+
+function isAlive(pid: number) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+export async function readRunning(): Promise<Running[]> {
+  const dir = join(configDir(), 'sessions')
+  const names = (await readdir(dir).catch(() => [])).filter(name => /^\d+\.json$/.test(name))
+  const records = await Promise.all(
+    names.map(async name => {
+      try {
+        const r = JSON.parse(await readFile(join(dir, name), 'utf8')) as Running
+        return Number.isInteger(r.pid) && typeof r.sessionId === 'string' && isAlive(r.pid) ? r : undefined
+      } catch {
+        // Mid-write, or just gone.
+        return undefined
+      }
+    }),
+  )
+
+  return records.filter(r => r !== undefined)
+}
+
+const RANK: Record<ChatState, number> = { waiting: 3, working: 2, open: 1, closed: 0 }
+
+const stateOf = (r: Running): ChatState => (r.status === 'waiting' ? 'waiting' : r.status === 'busy' ? 'working' : 'open')
+
+export class ChatIndex {
+  private known = new Map<string, Known>()
+  private chats = new Map<string, Chat>()
+  private loading: Promise<Chat[]> | undefined
+  private hasListed = false
+
+  pathOf(id: string) {
+    return CHAT_ID.test(id) ? this.known.get(id)?.path : undefined
+  }
+
+  get(id: string) {
+    return this.chats.get(id)
+  }
+
+  // Looks at the folder and answers every chat, newest first. Only chats whose
+  // file changed are read again.
+  refresh(): Promise<Chat[]> {
+    this.loading ??= this.load().finally(() => (this.loading = undefined))
+
+    return this.loading
+  }
+
+  private async load(): Promise<Chat[]> {
+    const projects = join(configDir(), 'projects')
+    const folders = await readdir(projects, { withFileTypes: true }).catch(() => [])
+    const found = new Map<string, Known>()
+    await Promise.all(
+      folders.filter(f => f.isDirectory()).map(async folder => {
+        const dir = join(projects, folder.name)
+        for (const name of await readdir(dir).catch(() => [])) {
+          const id = name.slice(0, -6)
+          if (!name.endsWith('.jsonl') || !CHAT_ID.test(id)) continue
+          const path = join(dir, name)
+          const s = await stat(path).catch(() => undefined)
+          const twin = found.get(id)
+          if (s && (!twin || twin.mtime < s.mtimeMs)) found.set(id, { path, size: s.size, mtime: s.mtimeMs })
+        }
+      }),
+    )
+
+    const changed: string[] = []
+    for (const [id, now] of found) {
+      const before = this.known.get(id)
+      if (before && before.size === now.size && before.mtime === now.mtime && before.path === now.path) now.info = before.info
+      else changed.push(id)
+    }
+    if (!this.hasListed) {
+      for (const info of await listSessions()) {
+        const chat = found.get(info.sessionId)
+        if (chat) chat.info = info
+      }
+      this.hasListed = true
+    } else {
+      await Promise.all(
+        changed.map(async id => {
+          found.get(id)!.info = (await getSessionInfo(id).catch(() => undefined)) ?? this.known.get(id)?.info
+        }),
+      )
+    }
+    this.known = found
+
+    const states = new Map<string, ChatState>()
+    for (const r of await readRunning()) {
+      const state = stateOf(r)
+      const other = states.get(r.sessionId)
+      if (!other || RANK[other] < RANK[state]) states.set(r.sessionId, state)
+    }
+
+    this.chats = new Map()
+    for (const [id, { info, mtime }] of found) {
+      // Without a title there is no conversation in it, only bookkeeping.
+      if (!info) continue
+      const path = info.cwd ?? ''
+      this.chats.set(id, {
+        id,
+        title: (info.customTitle ?? info.summary).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled chat',
+        folder: basename(path.replace(/[\\/]+$/, '')) || path,
+        path,
+        at: Math.round(info.lastModified || mtime),
+        state: states.get(id) ?? 'closed',
+      })
+    }
+
+    return [...this.chats.values()].sort((a, b) => b.at - a.at)
+  }
+}

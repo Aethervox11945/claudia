@@ -1,0 +1,89 @@
+import { spawn } from 'node:child_process'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { calls, prompt, returns, says, toText } from './lines'
+
+// Made-up chats in a temporary folder, to look at the app without real ones:
+//   npm run demo
+const config = mkdtempSync(join(tmpdir(), 'phone-demo-'))
+process.on('exit', () => rmSync(config, { recursive: true, force: true }))
+mkdirSync(join(config, 'sessions'))
+let n = 0
+
+function chat(title: string, folder: string, minutesAgo: number, rows: object[], status?: string) {
+  const id = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`
+  const dir = join(config, 'projects', `C--${folder}`)
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, `${id}.jsonl`)
+  const cwd = `C:\\code\\${folder}`
+  writeFileSync(file, toText([...rows.map(r => ({ ...r, cwd, sessionId: id })), { type: 'custom-title', customTitle: title, sessionId: id }]))
+  const at = new Date(Date.now() - minutesAgo * 60_000)
+  utimesSync(file, at, at)
+  if (status) writeFileSync(join(config, 'sessions', `${n}.json`), JSON.stringify({ pid: process.pid, sessionId: id, cwd, startedAt: Date.now(), status }))
+
+  return file
+}
+
+const patch = (lines: string[]) => ({ structuredPatch: [{ oldStart: 12, newStart: 12, lines }] })
+const answer = `The index is rebuilt on the **first request after a restart**, so that request waits for it.
+
+I moved the work to startup and kept the old index until the new one is ready.
+
+| Request | Before | After |
+|---|---:|---:|
+| First search | 4,210 ms | 38 ms |
+| Later searches | 35 ms | 34 ms |
+
+What changed:
+
+1. \`buildIndex()\` runs once at startup
+2. Searches read the last finished index
+   - the old one stays until the new one is ready
+
+\`\`\`ts
+export async function start() {
+  index = await buildIndex(await loadProducts())
+  server.listen(port)
+}
+\`\`\`
+
+The [Node documentation](https://nodejs.org/api/) covers startup order. <script>alert(1)</script> stays text.`
+
+const read = (i: number, file: string) => [calls(`r${i}`, 'Read', { file_path: `C:\\code\\storefront\\src\\${file}` }), returns(`r${i}`, `1  import { db } from './db'\n2  // ${file}`)]
+
+chat('Fix invoice rounding', 'billing-api', 0, [
+  prompt('Invoices are off by a cent sometimes. Can you find out why?'),
+  says('The totals round each line before adding them. I want to run the invoice tests before I change it.'),
+  calls('w1', 'Bash', { command: 'npm test -- invoices --reporter=verbose && node scripts/compare-totals.js --from 2026-01-01 --to 2026-12-31', description: 'Run the invoice tests and compare totals' }),
+], 'waiting')
+const live = chat('Migrate image uploads', 'storefront', 0, [prompt('Move the uploads to the new bucket'), says('Starting with the upload handler.')], 'busy')
+chat('Release notes draft', 'docs-site', 130, [prompt('Draft the release notes'), says('Here is a first draft.')], 'idle')
+const long: object[] = []
+for (let i = 1; i <= 400; i++) long.push(prompt(`Question ${i}`), says(`Answer ${i}. ${'This one explains a little more. '.repeat(i % 7)}`))
+chat('Speed up search index', 'storefront', 60 * 26, [
+  ...long,
+  prompt('Why is the first search so slow after a deploy?'),
+  ...read(1, 'index.ts'), ...read(2, 'search.ts'), ...read(3, 'db.ts'),
+  calls('b1', 'Bash', { command: 'npm run bench', description: 'Run the search benchmark' }), returns('b1', 'first search: 4210 ms\nlater: 35 ms'),
+  calls('b2', 'Bash', { command: 'npm run lint', description: 'Check the code style' }), returns('b2', 'src/search.ts:14 unused variable', undefined, true),
+  calls('e1', 'Edit', { file_path: 'C:\\code\\storefront\\src\\index.ts', old_string: 'let index = null', new_string: 'const index = build()' }),
+  returns('e1', 'ok', patch([' import { build } from "./search"', ' ', '-let index = null', '+let index = await build(await loadProducts())', ' ', ' export function search(words: string[]) {', '-  index ??= build()', '   return index.find(words)', ' }', ' ', ' export function refresh() {', '+  return build().then(next => { index = next })', ' }'])),
+  says(answer),
+])
+chat('Backup script for photos', 'home-tools', 60 * 24 * 4, [prompt('Write a backup script'), says('Done.')])
+chat('A very long title that keeps going well past the width of any phone screen', 'a-project-with-quite-a-long-folder-name', 60 * 24 * 5, [prompt('Hi'), says('Hello.')])
+for (let i = 0; i < 600; i++) chat(`Older chat number ${i + 1}`, ['storefront', 'billing-api', 'home-tools'][i % 3]!, 60 * 24 * (8 + i), [prompt('Hi'), says('Hello.')])
+
+let step = 0
+setInterval(() => {
+  step++
+  appendFileSync(live, toText([says(`Step ${step}: moved another batch of images and checked that each one opens.`), calls(`s${step}`, 'Bash', { command: `npm run migrate -- --batch ${step}`, description: `Move batch ${step}` }), returns(`s${step}`, '200 images moved')]))
+}, 3000).unref()
+
+const args = process.argv.slice(2)
+const helper = spawn(process.execPath, ['dist/server.mjs', ...(args.length ? args : ['--port', '4518'])], { stdio: 'inherit', env: { ...process.env, CLAUDE_CONFIG_DIR: config } })
+helper.on('exit', code => process.exit(code ?? 0))
+process.on('SIGINT', () => helper.kill())
+process.on('SIGTERM', () => helper.kill())

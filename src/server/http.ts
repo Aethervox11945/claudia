@@ -1,0 +1,184 @@
+import { createServer } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { readdirSync, readFileSync } from 'node:fs'
+import { extname, join } from 'node:path'
+import { gzipSync } from 'node:zlib'
+
+import type { Auth } from './auth'
+import type { ChatIndex } from './chats'
+import type { Live } from './live'
+import { readLine, readPage } from './transcript'
+
+export type Options = {
+  auth: Auth
+  index: ChatIndex
+  live: Live
+  webDir: string
+  port: number
+  // The address the phone uses, such as https://my-pc.tailnet.ts.net.
+  publicUrl?: string
+}
+
+const COOKIE = 'claude_phone'
+const YEAR = 365 * 24 * 3600
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
+}
+
+const SECURITY = {
+  'Content-Security-Policy':
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+}
+
+const readCookie = (req: IncomingMessage) =>
+  req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1)
+
+class Refusal extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message)
+  }
+}
+
+async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  let size = 0
+  const parts: Buffer[] = []
+  for await (const part of req as AsyncIterable<Buffer>) {
+    size += part.length
+    if (size > 64 * 1024) throw new Refusal(413, 'Too large.')
+    parts.push(part)
+  }
+  try {
+    const value = JSON.parse(Buffer.concat(parts).toString('utf8'))
+    if (value && typeof value === 'object') return value
+  } catch {
+    // Answered below.
+  }
+  throw new Refusal(400, 'Not valid JSON.')
+}
+
+export function createHelper({ auth, index, live, webDir, port, publicUrl }: Options) {
+  const publicHost = publicUrl ? new URL(publicUrl).host : undefined
+  const origins = new Map<string, string>([
+    [`localhost:${port}`, `http://localhost:${port}`],
+    [`127.0.0.1:${port}`, `http://127.0.0.1:${port}`],
+  ])
+  if (publicHost) origins.set(publicHost, new URL(publicUrl!).origin)
+
+  // Only files that were there at the start are served, by exact name.
+  const files = new Map<string, { body: Buffer; zipped: Buffer; type: string }>(
+    readdirSync(webDir).map(name => {
+      const body = readFileSync(join(webDir, name))
+      return [`/${name}`, { body, zipped: gzipSync(body), type: TYPES[extname(name)] ?? 'application/octet-stream' }] as const
+    }),
+  )
+
+  const json = (req: IncomingMessage, res: ServerResponse, status: number, value: unknown) => {
+    const body = Buffer.from(JSON.stringify(value))
+    const isZipped = body.length > 2048 && /\bgzip\b/.test(String(req.headers['accept-encoding']))
+    res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(isZipped ? { 'Content-Encoding': 'gzip' } : {}) })
+    res.end(isZipped ? gzipSync(body) : body)
+  }
+
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    for (const [name, value] of Object.entries(SECURITY)) res.setHeader(name, value)
+
+    // A made-up host name that points here (DNS rebinding) gets nothing.
+    const origin = origins.get(req.headers.host ?? '')
+    if (!origin) throw new Refusal(421, 'Unknown host.')
+    const url = new URL(req.url ?? '/', origin)
+    const isRead = req.method === 'GET' || req.method === 'HEAD'
+
+    if (!isRead) {
+      // Other sites can't set this header, nor fake their Origin.
+      if (req.headers.origin !== origin || req.headers['x-claude-phone'] !== '1') throw new Refusal(403, 'Cross-site request.')
+      if (req.method === 'POST' && !/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new Refusal(415, 'JSON only.')
+    }
+
+    if (!url.pathname.startsWith('/api/')) {
+      if (!isRead) throw new Refusal(405, 'Not allowed.')
+      const file = files.get(url.pathname === '/' ? '/index.html' : url.pathname)
+      if (!file) throw new Refusal(404, 'Not found.')
+      const isZipped = /\bgzip\b/.test(String(req.headers['accept-encoding']))
+      res.writeHead(200, { 'Content-Type': file.type, 'Cache-Control': 'no-cache', ...(isZipped ? { 'Content-Encoding': 'gzip' } : {}) })
+      res.end(isZipped ? file.zipped : file.body)
+      return
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/pair') {
+      const { code, name } = await readBody(req)
+      const key = auth.pair(String(code ?? ''), String(name ?? ''))
+      if (!key) throw new Refusal(403, 'That code is wrong or has expired.')
+      const secure = origin.startsWith('https:') ? '; Secure' : ''
+      res.setHeader('Set-Cookie', `${COOKIE}=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${YEAR}${secure}`)
+      json(req, res, 200, { ok: true })
+      return
+    }
+
+    // Everything below needs a paired device.
+    const device = auth.deviceOf(readCookie(req))
+    if (!device) throw new Refusal(401, 'Not paired.')
+
+    if (req.method === 'DELETE') {
+      const id = /^\/api\/devices\/([\w-]+)$/.exec(url.pathname)?.[1]
+      if (!id || !auth.remove(id)) throw new Refusal(404, 'No such device.')
+      live.dropDevice(id)
+      json(req, res, 200, { ok: true })
+      return
+    }
+    if (!isRead) throw new Refusal(404, 'Not found.')
+
+    if (url.pathname === '/api/devices') {
+      json(req, res, 200, { devices: auth.list(), current: device.id })
+      return
+    }
+
+    if (url.pathname === '/api/events') {
+      const chat = url.searchParams.get('chat') ?? undefined
+      // After a break the browser says how far it got.
+      const from = Number(req.headers['last-event-id'] ?? url.searchParams.get('from') ?? 0)
+      if (chat !== undefined && (!Number.isSafeInteger(from) || from < 0)) throw new Refusal(400, 'Bad position.')
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' })
+      res.flushHeaders()
+      await live.add(res, device.id, chat, from)
+      return
+    }
+
+    const [, id, what] = /^\/api\/chats\/([\w-]+)\/(messages|line)$/.exec(url.pathname) ?? []
+    if (id && what) {
+      if (!index.pathOf(id)) await index.refresh()
+      const path = index.pathOf(id)
+      if (!path) throw new Refusal(404, 'This chat is no longer on the PC.')
+      const param = (name: string) => {
+        const text = url.searchParams.get(name)
+        if (text === null) return undefined
+        const value = Number(text)
+        if (!Number.isSafeInteger(value) || value < 0) throw new Refusal(400, `Bad ${name}.`)
+        return value
+      }
+      if (what === 'line') json(req, res, 200, { items: await readLine(path, param('at') ?? 0) })
+      else json(req, res, 200, await readPage(path, param('before'), Math.min(param('limit') ?? 60, 200)))
+      return
+    }
+
+    throw new Refusal(404, 'Not found.')
+  }
+
+  return createServer((req, res) => {
+    handle(req, res).catch((e: unknown) => {
+      if (!(e instanceof Refusal)) console.error(`Request failed: ${(e as Error).message}`)
+      if (res.headersSent) res.end()
+      else json(req, res, e instanceof Refusal ? e.status : 500, { error: e instanceof Refusal ? e.message : 'Something went wrong on the PC.' })
+    })
+  })
+}

@@ -1,0 +1,28 @@
+{
+  "name": "claude-phone",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "See and continue this PC's Claude Code chats from a phone.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit",
+    "test": "npm run check && node build.mjs --test && node --test \"dist-test/*.test.mjs\"",
+    "start": "node dist/server.mjs",
+    "demo": "node build.mjs --test && node dist-test/demo.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.358",
+    "marked": "^18.4.4",
+    "preact": "^11.3.0",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

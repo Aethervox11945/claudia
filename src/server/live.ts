@@ -1,0 +1,116 @@
+import type { ServerResponse } from 'node:http'
+
+import type { Append, Chat } from '../shared/types'
+import type { ChatIndex } from './chats'
+import { Follower } from './transcript'
+
+const LIST_EVERY = 1500
+const CHAT_EVERY = 500
+const HEARTBEAT = 20_000
+
+type Client = { res: ServerResponse; device: string; seen: Map<string, string>; follower?: Follower; chat?: string; isReading: boolean }
+
+// Pushes changes to the phones that are watching. With none, it does nothing.
+export class Live {
+  private clients = new Set<Client>()
+  private timers: NodeJS.Timeout[] = []
+
+  constructor(private readonly index: ChatIndex) {}
+
+  get watching() {
+    return this.clients.size
+  }
+
+  async add(res: ServerResponse, device: string, chat: string | undefined, from: number) {
+    const client: Client = { res, device, seen: new Map(), isReading: false }
+    res.on('close', () => this.drop(client))
+    const list = await this.index.refresh()
+    if (res.destroyed) return
+    const path = chat === undefined ? undefined : this.index.pathOf(chat)
+    if (chat !== undefined && path !== undefined) {
+      client.chat = chat
+      client.follower = new Follower(path, from)
+    }
+    this.clients.add(client)
+    this.sendList(client, list, true)
+    if (this.timers.length === 0) {
+      this.timers = [
+        setInterval(() => void this.tickList(), LIST_EVERY),
+        setInterval(() => this.clients.forEach(c => void this.tickChat(c)), CHAT_EVERY),
+        setInterval(() => this.clients.forEach(c => this.send(c, 'beat', {})), HEARTBEAT),
+      ]
+    }
+    await this.tickChat(client)
+  }
+
+  dropDevice(device: string) {
+    for (const client of this.clients) if (client.device === device) client.res.end()
+  }
+
+  close() {
+    for (const client of this.clients) {
+      client.res.end()
+      this.drop(client)
+    }
+  }
+
+  private drop(client: Client) {
+    this.clients.delete(client)
+    if (this.clients.size === 0) {
+      this.timers.forEach(clearInterval)
+      this.timers = []
+    }
+  }
+
+  private send(client: Client, event: string, data: unknown, id?: number) {
+    if (client.res.destroyed || client.res.writableEnded) return
+    client.res.write(`${id === undefined ? '' : `id: ${id}\n`}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+  }
+
+  private async tickList() {
+    try {
+      const list = await this.index.refresh()
+      for (const client of this.clients) this.sendList(client, list, false)
+    } catch (e) {
+      console.error(`Could not read the chat list: ${(e as Error).message}`)
+    }
+  }
+
+  // Everything once, then only what changed.
+  private sendList(client: Client, list: Chat[], isFull: boolean) {
+    const now = new Map(list.map(chat => [chat.id, JSON.stringify(chat)]))
+    const changed = list.filter(chat => client.seen.get(chat.id) !== now.get(chat.id))
+    const gone = [...client.seen.keys()].filter(id => !now.has(id))
+    client.seen = now
+    if (isFull || changed.length > 0 || gone.length > 0) this.send(client, 'chats', { full: isFull, changed, gone })
+  }
+
+  private async tickChat(client: Client) {
+    // A phone on a slow line gets the rest once it has taken this in.
+    if (!client.follower || client.isReading || client.res.writableNeedDrain) return
+    client.isReading = true
+    try {
+      for (;;) {
+        const next = await client.follower.next()
+        if (next === undefined) {
+          this.send(client, 'reset', { chat: client.chat })
+          client.follower = undefined
+          return
+        }
+        if (next.items.length > 0 || next.cuts.length > 0) {
+          const append: Append = { chat: client.chat!, items: next.items, cuts: next.cuts, end: next.end }
+          this.send(client, 'append', append, next.end)
+        }
+        if (!next.more || client.res.destroyed || client.res.writableNeedDrain) return
+      }
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') {
+        this.send(client, 'reset', { chat: client.chat })
+        client.follower = undefined
+      }
+      // Otherwise busy: the next tick tries again.
+    } finally {
+      client.isReading = false
+    }
+  }
+}

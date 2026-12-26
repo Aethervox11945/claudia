@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict'
+import { appendFileSync, closeSync, mkdtempSync, openSync, rmSync, writeFileSync, writeSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+
+import { cleanPrompt, parseLine } from '../src/server/parse'
+import { Follower, readLine, readPage } from '../src/server/transcript'
+import type { Item } from '../src/shared/types'
+import { toRows } from '../src/web/rows'
+import { bookkeeping, calls, prompt, returns, says, toText } from './lines'
+
+const dir = mkdtempSync(join(tmpdir(), 'phone-t-'))
+after(() => rmSync(dir, { recursive: true, force: true }))
+const parse = (value: object) => parseLine(Buffer.from(JSON.stringify(value)), 0)?.items ?? []
+
+async function readAll(path: string, limit: number) {
+  const items: Item[] = []
+  let before: number | undefined
+  for (;;) {
+    const page = await readPage(path, before, limit)
+    items.unshift(...page.items)
+    if (!page.more) return items
+    assert.ok(before === undefined || page.start < before, 'paging must move on')
+    before = page.start
+  }
+}
+
+test('pages of any size add up to the whole chat, once each', async () => {
+  const rows: object[] = []
+  for (let i = 0; i < 400; i++) {
+    rows.push(prompt(`q${i} é漢🙂`), says(`a${i} ${'long '.repeat((i * 37) % 900)}`))
+    if (i % 9 === 0) rows.push(bookkeeping(i * 4000))
+    // One line far longer than a chunk.
+    if (i === 200) rows.push(returns('big', 'y'.repeat(1_700_000)))
+  }
+  const path = join(dir, 'pages.jsonl')
+  writeFileSync(path, toText(rows))
+  const all = await readAll(path, 200)
+  assert.equal(all.length, 801)
+  assert.equal(new Set(all.map(i => i.at)).size, 801)
+  assert.deepEqual(all.filter(i => i.k === 'user').map(i => (i.k === 'user' ? i.text : '')), Array.from({ length: 400 }, (_, i) => `q${i} é漢🙂`))
+  for (const limit of [1, 7, 60]) assert.deepEqual(await readAll(path, limit), all, `limit ${limit}`)
+})
+
+test('empty, one-line and unfinished files', async () => {
+  const path = join(dir, 'small.jsonl')
+  writeFileSync(path, '')
+  assert.deepEqual(await readPage(path, undefined, 60), { items: [], cuts: [], start: 0, end: 0, more: false })
+  writeFileSync(path, '{"parentUuid":null,"unfin')
+  assert.equal((await readPage(path, undefined, 60)).end, 0)
+  const whole = toText([says('one')])
+  writeFileSync(path, `${whole}{"parentUuid":null,"type":"us`)
+  const page = await readPage(path, undefined, 60)
+  assert.equal(page.items.length, 1)
+  assert.equal(page.end, Buffer.byteLength(whole))
+})
+
+test('following gives every line once, however the writes are split', async () => {
+  const path = join(dir, 'live.jsonl')
+  writeFileSync(path, toText([says('before')]))
+  const page = await readPage(path, undefined, 60)
+  let follower = new Follower(path, page.end)
+  const bytes = Buffer.from(toText(Array.from({ length: 40 }, (_, i) => says(`${i} 漢🙂`))))
+  const got: string[] = []
+  for (let i = 0; i < bytes.length; i += 97) {
+    appendFileSync(path, bytes.subarray(i, i + 97))
+    const next = await follower.next()
+    for (const item of next!.items) if (item.k === 'text') got.push(item.text)
+    // The phone slept: a new connection resumes from the last position.
+    if (i % 5 === 0) follower = new Follower(path, next!.end)
+  }
+  assert.deepEqual(got, Array.from({ length: 40 }, (_, i) => `${i} 漢🙂`))
+  writeFileSync(path, '')
+  assert.equal(await follower.next(), undefined)
+})
+
+test('a rewound part of the chat disappears, in a page and live', async () => {
+  const path = join(dir, 'rewind.jsonl')
+  const [q1, a1, q2, a2] = [prompt('first'), says('answer'), prompt('wrong turn'), says('lost')]
+  const q3 = prompt('better', a1.uuid)
+  writeFileSync(path, toText([q1, a1, { ...q2, parentUuid: a1.uuid }, a2]))
+  const before = await readPage(path, undefined, 60)
+  const follower = new Follower(path, before.end)
+  appendFileSync(path, toText([q3]))
+  const next = await follower.next()
+  const texts = (items: Item[], cuts: typeof before.cuts) => toRows(items, cuts).map(r => ('item' in r && 'text' in r.item ? r.item.text : ''))
+  assert.deepEqual(texts([...before.items, ...next!.items], next!.cuts), ['first', 'answer', 'better'])
+  const page = await readPage(path, undefined, 60)
+  assert.deepEqual(texts(page.items, page.cuts), ['first', 'answer', 'better'])
+})
+
+test('a 400 MB transcript opens at once', { timeout: 60_000 }, async () => {
+  const path = join(dir, 'huge.jsonl')
+  const block = Buffer.from(toText([says('old'), ...Array.from({ length: 40 }, () => bookkeeping(100_000)), prompt('p')]))
+  const file = openSync(path, 'w')
+  for (let written = 0; written < 400e6; written += block.length) writeSync(file, block)
+  closeSync(file)
+  const memory = process.memoryUsage().rss
+  const started = performance.now()
+  const page = await readPage(path, undefined, 60)
+  const took = performance.now() - started
+  console.log(`opened in ${took.toFixed(0)} ms with ${page.items.length} items, ${((process.memoryUsage().rss - memory) / 1e6).toFixed(0)} MB more memory`)
+  assert.ok(page.items.length > 0 && page.more)
+  assert.ok(took < 1000, `took ${took} ms`)
+})
+
+test('one line in full, and only from a real line start', async () => {
+  const path = join(dir, 'line.jsonl')
+  const text = 'z'.repeat(50_000)
+  writeFileSync(path, toText([says('a'), returns('t', text)]))
+  const at = (await readPage(path, undefined, 60)).items[1]!
+  assert.ok(at.k === 'result' && at.cut && at.text.length < text.length)
+  const [full] = await readLine(path, at.at)
+  assert.ok(full?.k === 'result' && !full.cut && full.text === text)
+  assert.deepEqual(await readLine(path, at.at + 1), [])
+  assert.deepEqual(await readLine(path, 1e9), [])
+})
+
+test('what people typed shows without the machinery around it', () => {
+  assert.equal(cleanPrompt('<system-reminder>\nx\n</system-reminder>\nHello'), 'Hello')
+  assert.equal(cleanPrompt('<command-name>/compact</command-name><command-args>now</command-args>'), '/compact now')
+  assert.equal(cleanPrompt('<local-command-stdout>ok</local-command-stdout>'), '')
+  assert.deepEqual(parse(prompt('x', null, { isMeta: true })), [])
+  assert.deepEqual(parse(prompt('x', null, { origin: { kind: 'task-notification' } })), [])
+  assert.deepEqual(parse({ ...says('inner'), isSidechain: true }), [])
+  assert.equal(parse(prompt('[Request interrupted by user]'))[0]!.k, 'note')
+  const queued = (origin: object, commandMode = 'prompt') => ({ parentUuid: null, type: 'attachment', attachment: { type: 'queued_command', prompt: 'also this', commandMode, origin } })
+  assert.equal(parse(queued({ kind: 'human' }))[0]!.k, 'user')
+  assert.deepEqual(parse(queued({ kind: 'task-notification' }, 'task-notification')), [])
+  assert.deepEqual(parse(queued({ kind: 'peer' })), [])
+})
+
+test('odd or broken lines never throw', () => {
+  for (const value of [{ parentUuid: null }, { parentUuid: null, type: 'user' }, { parentUuid: null, type: 'assistant', message: { content: [null, 5, { type: 'tool_use' }] } }, { type: 'user', message: { content: [{ type: 'tool_result' }] } }])
+    assert.doesNotThrow(() => parse(value))
+  assert.equal(parseLine(Buffer.from('{"parentUuid":nul'), 0), undefined)
+})
+
+test('calls join their results, and edits show the real patch', () => {
+  const patch = { structuredPatch: [{ oldStart: 1, newStart: 1, lines: [' same', '-old', '+new', '\\ No newline at end of file'] }] }
+  const lines = [calls('1', 'Read', { file_path: 'C:\\a\\b.ts' }), returns('1', 'text'), calls('2', 'Bash', { command: 'npm test' }), returns('2', 'no', undefined, true), calls('3', 'Edit', { file_path: '/a/c.ts', old_string: 'old', new_string: 'new' }), returns('3', 'ok', patch)]
+  const rows = toRows(lines.flatMap((l, at) => parseLine(Buffer.from(JSON.stringify(l)), at)!.items), [])
+  assert.deepEqual(rows.map(r => r.k), ['tools', 'edit'])
+  assert.ok(rows[0]!.k === 'tools' && rows[0]!.calls[0]!.tool.label === 'Read b.ts' && rows[0]!.calls[1]!.result?.error)
+  assert.ok(rows[1]!.k === 'edit')
+  assert.deepEqual(rows[1]!.call.result?.diff?.map(d => d.kind), ['same', 'del', 'add'])
+})

@@ -1,0 +1,31 @@
+import { build } from 'esbuild'
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { gzipSync } from 'node:zlib'
+
+const node = { bundle: true, platform: 'node', target: 'node20', format: 'esm', packages: 'external', logLevel: 'warning' }
+
+if (process.argv.includes('--test')) {
+  rmSync('dist-test', { recursive: true, force: true })
+  const tests = readdirSync('test').filter(name => /\.test\.ts$|^demo\.ts$/.test(name)).map(name => `test/${name}`)
+  await build({ ...node, entryPoints: tests, outdir: 'dist-test', outExtension: { '.js': '.mjs' } })
+}
+
+rmSync('dist', { recursive: true, force: true })
+mkdirSync('dist/web', { recursive: true })
+await build({ ...node, entryPoints: ['src/server/main.ts'], outfile: 'dist/server.mjs' })
+await build({
+  entryPoints: { app: 'src/web/main.tsx', style: 'src/web/style.css' },
+  outdir: 'dist/web',
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: ['safari16', 'chrome110'],
+  jsx: 'automatic',
+  jsxImportSource: 'preact',
+  logLevel: 'warning',
+})
+cpSync('src/web/static', 'dist/web', { recursive: true })
+
+const size = ['app.js', 'style.css', 'index.html'].reduce((sum, f) => sum + gzipSync(readFileSync(`dist/web/${f}`)).length, 0)
+console.log(`App code: ${(size / 1024).toFixed(1)} KB gzipped`)
+if (size > 100 * 1024) throw new Error('The app is over its 100 KB budget.')
