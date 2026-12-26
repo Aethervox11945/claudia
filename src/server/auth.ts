@@ -4,10 +4,11 @@ import { dirname } from 'node:path'
 
 const CODE_LIFE = 10 * 60_000
 const MAX_WRONG = 5
+const SEEN_EVERY = 3_600_000
 // No letters or digits that look alike.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
-export type Device = { id: string; name: string; hash: string; addedAt: number }
+export type Device = { id: string; name: string; hash: string; addedAt: number; seenAt?: number }
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest()
 
@@ -66,11 +67,21 @@ export class Auth {
     if (!key) return undefined
     const hash = sha256(key)
 
-    return this.devices.find(d => same(Buffer.from(d.hash, 'hex'), hash))
+    const device = this.devices.find(d => same(Buffer.from(d.hash, 'hex'), hash))
+    if (device && !(this.now() - (device.seenAt ?? 0) < SEEN_EVERY)) {
+      device.seenAt = this.now()
+      try {
+        this.save()
+      } catch {
+        // Only a note for the list of devices.
+      }
+    }
+
+    return device
   }
 
   list() {
-    return this.devices.map(({ id, name, addedAt }) => ({ id, name, addedAt }))
+    return this.devices.map(({ id, name, addedAt, seenAt }) => ({ id, name, addedAt, seenAt }))
   }
 
   remove(id: string): boolean {

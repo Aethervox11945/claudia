@@ -5,10 +5,10 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 
 import { cleanPrompt, parseLine } from '../src/server/parse'
-import { Follower, readLine, readPage } from '../src/server/transcript'
+import { Follower, readImage, readLine, readPage } from '../src/server/transcript'
 import type { Item } from '../src/shared/types'
 import { toRows } from '../src/web/rows'
-import { bookkeeping, calls, prompt, returns, says, toText } from './lines'
+import { bookkeeping, calls, picture, prompt, queued, returns, says, toText, withImages } from './lines'
 
 const dir = mkdtempSync(join(tmpdir(), 'phone-t-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
@@ -145,4 +145,28 @@ test('calls join their results, and edits show the real patch', () => {
   assert.ok(rows[0]!.k === 'tools' && rows[0]!.calls[0]!.tool.label === 'Read b.ts' && rows[0]!.calls[1]!.result?.error)
   assert.ok(rows[1]!.k === 'edit')
   assert.deepEqual(rows[1]!.call.result?.diff?.map(d => d.kind), ['same', 'del', 'add'])
+})
+
+test('images are named by their place, and only real pictures come out', async () => {
+  const png = Buffer.from('89504e470d0a1a0a0001', 'hex')
+  const jpg = Buffer.from('ffd8ffe000', 'hex')
+  const script = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
+  const path = join(dir, 'images.jsonl')
+  writeFileSync(path, toText([
+    withImages('Look', [picture(png), picture(jpg, 'image/jpeg')]),
+    withImages('', [picture(png)]),
+    queued('And this', [picture(jpg)]),
+    returns('t1', [{ type: 'text', text: 'Saved' }, picture(png)]),
+    withImages('Bad', [picture(script), { type: 'image', source: { type: 'url', url: 'https://evil.example/x.png' } }]),
+  ]))
+  const { items } = await readPage(path, undefined, 50)
+  assert.deepEqual(items.map((i: any) => [i.k, i.text, i.images]), [
+    ['user', 'Look', [0, 1]], ['user', '', [0]], ['user', 'And this', [0]], ['result', 'Saved', [0]], ['user', 'Bad', [0]],
+  ])
+  assert.ok(!JSON.stringify(items).includes(png.toString('base64')), 'pages carry no image data')
+  assert.deepEqual(await readImage(path, items[0]!.at, 1), { type: 'image/jpeg', body: jpg })
+  // The transcript called it a PNG.
+  assert.equal((await readImage(path, items[2]!.at, 0))?.type, 'image/jpeg')
+  assert.deepEqual(await readImage(path, items[3]!.at, 0), { type: 'image/png', body: png })
+  for (const [at, i] of [[items[4]!.at, 0], [items[0]!.at, 2], [items[0]!.at + 1, 0], [1e9, 0]] as const) assert.equal(await readImage(path, at, i), undefined)
 })

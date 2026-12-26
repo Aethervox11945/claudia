@@ -21,10 +21,10 @@ export type DiffLine = { kind: 'add' | 'del' | 'same' | 'gap'; text: string }
 
 export type Item = Base &
   (
-    | { k: 'user'; id?: string; text: string; images: number }
+    | { k: 'user'; id?: string; text: string; images: number[] }
     | { k: 'text'; id?: string; text: string }
     | { k: 'tool'; id: string; name: string; label: string; detail: string; cut: boolean; diff?: DiffLine[]; path?: string }
-    | { k: 'result'; id: string; text: string; cut: boolean; error: boolean; diff?: DiffLine[] }
+    | { k: 'result'; id: string; text: string; cut: boolean; error: boolean; diff?: DiffLine[]; images: number[] }
     | { k: 'note'; text: string }
   )
 
@@ -92,3 +92,5 @@ export type Account = {
 
 // A project folder that some chat already uses.
 export type Folder = { path: string; name: string; at: number }
+
+export type Device = { id: string; name: string; addedAt: number; seenAt?: number; isCurrent: boolean }

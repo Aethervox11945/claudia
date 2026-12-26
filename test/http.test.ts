@@ -13,7 +13,7 @@ import { Accounts } from '../src/server/accounts'
 import { createHelper } from '../src/server/http'
 import { Live } from '../src/server/live'
 import { Runs } from '../src/server/runs'
-import { prompt, says, toText } from './lines'
+import { picture, prompt, says, toText, withImages } from './lines'
 
 const config = mkdtempSync(join(tmpdir(), 'phone-h-'))
 process.env.CLAUDE_CONFIG_DIR = config
@@ -67,7 +67,7 @@ async function paired(headers?: Record<string, string>) {
 }
 
 test('nothing about chats is given without pairing', async () => {
-  for (const path of ['/api/devices', '/api/events', `/api/chats/${ID}/messages`, `/api/chats/${ID}/line?at=0`, '/api/nope'])
+  for (const path of ['/api/devices', '/api/events', `/api/chats/${ID}/messages`, `/api/chats/${ID}/line?at=0`, `/api/chats/${ID}/image?at=0&i=0`, '/api/nope'])
     assert.equal((await ask('GET', path)).status, 401, path)
   assert.equal((await ask('GET', '/api/devices', { cookie: 'claude_phone=wrong' })).status, 401)
   assert.equal((await ask('GET', '/')).status, 200)
@@ -166,13 +166,54 @@ test('live updates resume where they stopped, and stop costing anything after', 
 
 test('a removed device is cut off at once', async () => {
   const cookie = (await paired()).split(';')[0]!
-  const { current } = JSON.parse((await ask('GET', '/api/devices', { cookie })).body)
+  const current = JSON.parse((await ask('GET', '/api/devices', { cookie })).body).devices.find((d: any) => d.isCurrent).id
   const stream = listen(cookie, '/api/events')
   await stream.until(() => stream.text().includes('event: chats'))
   assert.equal((await ask('DELETE', `/api/devices/${current}`, { cookie })).status, 403)
   assert.equal((await ask('DELETE', `/api/devices/${current}`, { cookie, ...post() })).status, 200)
   await stream.until(stream.ended)
   assert.equal((await ask('GET', '/api/devices', { cookie })).status, 401)
+})
+
+test('images come as they are, and are not kept', async () => {
+  const cookie = (await paired()).split(';')[0]!
+  const { end } = JSON.parse((await ask('GET', `/api/chats/${ID}/messages`, { cookie })).body)
+  appendFileSync(chatFile, toText([withImages('', [picture(Buffer.from('89504e470d0a1a0a', 'hex'))])]))
+  const image = await ask('GET', `/api/chats/${ID}/image?at=${end}&i=0`, { cookie })
+  assert.equal(image.status, 200)
+  assert.equal(image.headers['content-type'], 'image/png')
+  assert.equal(image.headers['cache-control'], 'no-store')
+  assert.equal(image.headers['x-content-type-options'], 'nosniff')
+  assert.equal((await ask('GET', `/api/chats/${ID}/image?at=${end}&i=1`, { cookie })).status, 404)
+  assert.equal((await ask('GET', `/api/chats/${ID}/image?at=${end}&i=-1`, { cookie })).status, 400)
+})
+
+test('removing another device leaves this one, and removing this one clears its cookie', async () => {
+  const mine = (await paired()).split(';')[0]!
+  const other = (await paired()).split(';')[0]!
+  const list = async (cookie: string) => JSON.parse((await ask('GET', '/api/devices', { cookie })).body).devices as any[]
+  const devices = await list(mine)
+  assert.equal(devices.filter(d => d.isCurrent).length, 1)
+  assert.ok(devices.every(d => !('hash' in d)))
+  assert.ok(devices.find(d => d.isCurrent).seenAt > 0)
+  const otherId = (await list(other)).find(d => d.isCurrent).id
+  const remove = (id: string) => ask('DELETE', `/api/devices/${id}`, { cookie: mine, ...post() })
+  assert.equal((await remove(otherId)).headers['set-cookie'], undefined)
+  assert.equal((await ask('GET', '/api/devices', { cookie: other })).status, 401)
+  assert.equal((await remove(otherId)).status, 404)
+  assert.match((await remove(devices.find(d => d.isCurrent).id)).headers['set-cookie'][0], /^claude_phone=;.*Max-Age=0/)
+  assert.equal((await ask('GET', '/api/devices', { cookie: mine })).status, 401)
+  // Removals last over a restart.
+  assert.equal(new Auth(deviceFile).list().some(d => d.id === otherId), false)
+})
+
+test('the home screen icons are there', async () => {
+  const { icons } = JSON.parse((await ask('GET', '/app.webmanifest')).body)
+  for (const src of [...icons.map((i: any) => i.src), '/icon-180.png']) {
+    const icon = await ask('GET', src)
+    assert.equal(icon.status, 200, src)
+    assert.equal(icon.headers['content-type'], 'image/png')
+  }
 })
 
 test('sending, stopping and answering need a paired device and this very page', async () => {

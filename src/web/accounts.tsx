@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Account } from '../shared/types'
 import { ApiError, loadAccounts, switchAccount } from './api'
+import { Devices } from './devices'
 
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : "Can't reach your PC. Try again.")
 const NOTE = { expired: 'Expired. Sign in again on your PC.', 'app-only': 'Saved for the Claude app only' }
 
-export function Accounts({ isRunning, isOnline }: { isRunning: boolean; isOnline: boolean }) {
+export function Accounts({ isRunning, isOnline, onUnpaired }: { isRunning: boolean; isOnline: boolean; onUnpaired: () => void }) {
   const [accounts, setAccounts] = useState<Account[]>()
   const [error, setError] = useState('')
   const [said, setSaid] = useState('')
@@ -43,30 +44,34 @@ export function Accounts({ isRunning, isOnline }: { isRunning: boolean; isOnline
         <a class="back" href="#/" aria-label="Back to chats" onClick={e => { if (history.state?.inApp) { e.preventDefault(); history.back() } }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4-6 6 6 6" /></svg>
         </a>
-        <div><h1 class="title">Accounts</h1></div>
+        <div><h1 class="title">Accounts and devices</h1></div>
       </header>
       {!isOnline && <p class="offline" role="status">Can't reach your PC. Trying again.</p>}
       <main class="scroll accounts">
-        <p class="sub">Messages from your phone use this account, and so does Claude Code in a terminal on your PC. The Claude app keeps its own.</p>
-        {!accounts && !error && <p class="sub late">Loading accounts</p>}
-        {accounts?.length === 0 && <p>No saved logins yet. On your PC, open Claude Account Switcher and choose Add account.</p>}
-        <ul>
-          {accounts?.map(a => (
-            <li key={a.id}>
-              <div>
-                <p class="who">{a.name}</p>
-                {(a.email || a.org || a.plan) && <p class="sub">{[a.email, a.org, a.plan && `${a.plan[0]!.toUpperCase()}${a.plan.slice(1)} plan`].filter(Boolean).join(', ')}</p>}
-                {(a.state === 'expired' || a.state === 'app-only') && <p class="sub">{NOTE[a.state]}</p>}
-              </div>
-              {a.state === 'current' && <span class="needs">In use</span>}
-              {a.state === 'saved' && <button class="button" disabled={isBlocked} aria-label={`Switch to ${a.name}`} onClick={() => void change(a)}>{busy === a.id ? 'Switching' : 'Switch'}</button>}
-            </li>
-          ))}
-        </ul>
-        {isRunning && <p role="status">A message from your phone is still running. You can switch when it has finished.</p>}
-        <p role="status">{said}</p>
-        <p class="error" aria-live="polite">{error}</p>
-        {error && !accounts && <button class="button" onClick={() => void load()}>Try again</button>}
+        <section>
+          <h2>Claude accounts</h2>
+          <p class="sub">Messages from your phone use this account, and so does Claude Code in a terminal on your PC. The Claude app keeps its own.</p>
+          {!accounts && !error && <p class="sub late">Loading accounts</p>}
+          {accounts?.length === 0 && <p>No saved logins yet. On your PC, open Claude Account Switcher and choose Add account.</p>}
+          <ul>
+            {accounts?.map(a => (
+              <li key={a.id}>
+                <div>
+                  <p class="who">{a.name}</p>
+                  {(a.email || a.org || a.plan) && <p class="sub">{[a.email, a.org, a.plan && `${a.plan[0]!.toUpperCase()}${a.plan.slice(1)} plan`].filter(Boolean).join(', ')}</p>}
+                  {(a.state === 'expired' || a.state === 'app-only') && <p class="sub">{NOTE[a.state]}</p>}
+                </div>
+                {a.state === 'current' && <span class="needs">In use</span>}
+                {a.state === 'saved' && <button class="button" disabled={isBlocked} aria-label={`Switch to ${a.name}`} onClick={() => void change(a)}>{busy === a.id ? 'Switching' : 'Switch'}</button>}
+              </li>
+            ))}
+          </ul>
+          {isRunning && <p role="status">A message from your phone is still running. You can switch when it has finished.</p>}
+          <p role="status">{said}</p>
+          <p class="error" aria-live="polite">{error}</p>
+          {error && !accounts && <button class="button" onClick={() => void load()}>Try again</button>}
+        </section>
+        <Devices isOnline={isOnline} onUnpaired={onUnpaired} />
       </main>
     </>
   )

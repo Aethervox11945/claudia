@@ -1,4 +1,5 @@
 import type { Cut, DiffLine, Item } from '../shared/types'
+import { imagesIn } from './image'
 
 // Turns transcript lines into what the phone shows. The format is Claude
 // Code's own and changes between versions, so anything unknown is left out.
@@ -64,7 +65,7 @@ export function inputDiff(name: string, input: Json): DiffLine[] | undefined {
 
 function describeTool(name: string, input: Json): { label: string; detail: string; path?: string } {
   const file = String(input.file_path ?? input.notebook_path ?? input.path ?? '')
-  const json = () => JSON.stringify(input, null, 2)
+  const json = () => (Object.keys(input).length === 0 ? '' : JSON.stringify(input, null, 2))
   switch (name) {
     case 'Bash':
     case 'PowerShell':
@@ -110,7 +111,7 @@ function resultText(content: unknown): string {
   if (!Array.isArray(content)) return ''
 
   return content
-    .map((b: Json) => (b?.type === 'text' ? String(b.text ?? '') : b?.type === 'image' ? '[Image]' : ''))
+    .map((b: Json) => (b?.type === 'text' ? String(b.text ?? '') : b?.type === 'image' && b.source?.type !== 'base64' ? '[Image]' : ''))
     .filter(Boolean)
     .join('\n')
 }
@@ -130,12 +131,14 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
   const maxDetail = full ? 1_000_000 : MAX_DETAIL
   const maxDiff = full ? 20_000 : MAX_DIFF
   const place = () => ({ at, n: row.items.length, time })
+  const all = imagesIn(j)
+  const placesOf = (blocks: unknown) => (Array.isArray(blocks) ? blocks.map(b => all.indexOf(b)).filter(i => i !== -1) : [])
   const note = (text: string) => row.items.push({ ...place(), k: 'note', text })
 
-  const addPrompt = (text: string, images: number) => {
+  const addPrompt = (text: string, images: number[]) => {
     const clean = cleanPrompt(text)
     if (/^\[Request interrupted by user/.test(clean)) note('Stopped')
-    else if (clean !== '' || images > 0) row.items.push({ ...place(), k: 'user', id: row.uuid, text: clip(clean, MAX_TEXT).text, images })
+    else if (clean !== '' || images.length > 0) row.items.push({ ...place(), k: 'user', id: row.uuid, text: clip(clean, MAX_TEXT).text, images })
   }
 
   if (j.type === 'system') {
@@ -149,8 +152,8 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
     const a = j.attachment ?? {}
     if (a.type !== 'queued_command' || a.isMeta === true || (a.origin && a.origin.kind !== 'human')) return row
     if (a.commandMode !== undefined && a.commandMode !== 'prompt') return row
-    if (typeof a.prompt === 'string') addPrompt(a.prompt, 0)
-    else if (Array.isArray(a.prompt)) addPrompt(resultText(a.prompt.filter((b: Json) => b?.type === 'text')), a.prompt.filter((b: Json) => b?.type === 'image').length)
+    if (typeof a.prompt === 'string') addPrompt(a.prompt, [])
+    else if (Array.isArray(a.prompt)) addPrompt(resultText(a.prompt.filter((b: Json) => b?.type === 'text')), placesOf(a.prompt))
     return row
   }
 
@@ -163,7 +166,7 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
       const { text, cut } = clip(resultText(b.content), maxDetail)
       const patch = results.length === 1 ? patchLines(j.toolUseResult?.structuredPatch) : undefined
       row.items.push({
-        ...place(), k: 'result', id: String(b.tool_use_id), text, error: b.is_error === true,
+        ...place(), k: 'result', id: String(b.tool_use_id), text, error: b.is_error === true, images: placesOf(b.content),
         cut: cut || (patch?.length ?? 0) > maxDiff, diff: patch?.slice(0, maxDiff),
       })
     }
@@ -172,7 +175,7 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
     row.promptParent = typeof j.parentUuid === 'string' ? j.parentUuid : undefined
     addPrompt(
       blocks.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n'),
-      blocks.filter(b => b?.type === 'image').length,
+      placesOf(blocks),
     )
     return row
   }

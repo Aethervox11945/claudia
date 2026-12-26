@@ -2,6 +2,7 @@ import { open } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 
 import type { Cut, Item, Page } from '../shared/types'
+import { imagesIn, typeOfImage } from './image'
 import { CutFinder, parseLine } from './parse'
 import type { Row } from './parse'
 
@@ -154,22 +155,42 @@ export async function lastSettings(path: string): Promise<{ model?: string; effo
   }
 }
 
-// One line in full, for a tool call someone opened.
-export async function readLine(path: string, at: number): Promise<Item[]> {
+async function readRaw(path: string, at: number): Promise<Buffer | undefined> {
   const file = await open(path, 'r')
   try {
     const { size } = await file.stat()
-    if (at < 0 || at >= size) return []
-    if (at > 0 && (await readRange(file, at - 1, at))[0] !== NEWLINE) return []
+    if (at < 0 || at >= size) return undefined
+    if (at > 0 && (await readRange(file, at - 1, at))[0] !== NEWLINE) return undefined
     let length = CHUNK
     for (;;) {
       const buffer = await readRange(file, at, Math.min(size, at + length))
       const to = buffer.indexOf(NEWLINE)
-      if (to !== -1) return parseLine(buffer.subarray(0, to), at, true)?.items ?? []
-      if (at + length >= size || length > 64 * CHUNK) return []
+      if (to !== -1) return buffer.subarray(0, to)
+      if (at + length >= size || length > 64 * CHUNK) return undefined
       length *= 2
     }
   } finally {
     await file.close()
+  }
+}
+
+// One line in full, for a tool call someone opened.
+export async function readLine(path: string, at: number): Promise<Item[]> {
+  const line = await readRaw(path, at)
+
+  return (line && parseLine(line, at, true)?.items) ?? []
+}
+
+export async function readImage(path: string, at: number, i: number): Promise<{ type: string; body: Buffer } | undefined> {
+  const line = await readRaw(path, at)
+  if (!line) return undefined
+  try {
+    const image = imagesIn(JSON.parse(line.toString('utf8')))[i]
+    const body = Buffer.from(image?.source.data ?? '', 'base64')
+    const type = typeOfImage(body)
+
+    return type ? { type, body } : undefined
+  } catch {
+    return undefined
   }
 }

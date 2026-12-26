@@ -9,7 +9,9 @@ import { Accounts } from '../src/server/accounts'
 import { createHelper } from '../src/server/http'
 import { Live } from '../src/server/live'
 import { Runs } from '../src/server/runs'
-import { calls, prompt, returns, says, toText } from './lines'
+import { calls, prompt, returns, says, toText, picture, withImages } from './lines'
+// @ts-expect-error A plain script.
+import { png } from '../icons.mjs'
 import { isolatedEnv, startMockApi } from './mock-api'
 import type { Block } from './mock-api'
 
@@ -40,6 +42,11 @@ function chat(title: string, folder: string, minutesAgo: number, rows: object[],
 
   return file
 }
+
+// Made-up screenshots: a page with a list, and a bar chart.
+const flat = (r: number, g: number, b: number) => [r, g, b, 255]
+const page: Buffer = png(780, 1400, (x: number, y: number) => y < 120 ? flat(30, 70, 120) : x > 60 && x < 220 && y % 220 > 40 && y % 220 < 180 ? flat(210, 150, 90) : x > 260 && x < 680 && [60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 110, 111, 112, 113, 114].includes(y % 220) ? flat(90, 95, 100) : flat(250, 250, 248))
+const chart: Buffer = png(1200, 700, (x: number, y: number) => x > 80 && x % 180 > 70 && y < 640 && y > 640 - [520, 430, 460, 300, 180, 90, 60][Math.floor(x / 180)]! ? flat(60, 130, 170) : y > 640 && y < 645 ? flat(80, 80, 80) : flat(255, 255, 255))
 
 const patch = (lines: string[]) => ({ structuredPatch: [{ oldStart: 12, newStart: 12, lines }] })
 const answer = `The index is rebuilt on the **first request after a restart**, so that request waits for it.
@@ -79,7 +86,9 @@ const long: object[] = []
 for (let i = 1; i <= 400; i++) long.push(prompt(`Question ${i}`), says(`Answer ${i}. ${'This one explains a little more. '.repeat(i % 7)}`))
 chat('Speed up search index', 'storefront', 60 * 26, [
   ...long,
-  prompt('Why is the first search so slow after a deploy?'),
+  withImages('Two pages look wrong, before and after:', [picture(page), picture(chart), picture(page)]),
+  calls('p1', 'mcp__browser__take_screenshot', {}), returns('p1', [{ type: 'text', text: 'Took a screenshot' }, picture(chart)]),
+  withImages('Why is the first search so slow after a deploy?', [picture(chart)]),
   ...read(1, 'index.ts'), ...read(2, 'search.ts'), ...read(3, 'db.ts'),
   calls('b1', 'Bash', { command: 'npm run bench', description: 'Run the search benchmark' }), returns('b1', 'first search: 4210 ms\nlater: 35 ms'),
   calls('b2', 'Bash', { command: 'npm run lint', description: 'Check the code style' }), returns('b2', 'src/search.ts:14 unused variable', undefined, true),
@@ -145,6 +154,7 @@ for (const p of people) {
 }
 const port = 4518
 const auth = new Auth(join(config, 'claude-phone', 'devices.json'))
+for (const name of ['iPhone', 'Android phone']) auth.pair(auth.newCode(), name)
 const index = new ChatIndex()
 const runs = new Runs(index, () => isolatedEnv(config, api.url), () => true)
 createHelper({ auth, index, runs, accounts: new Accounts(async () => undefined), live: new Live(index, runs), webDir: 'dist/web', port }).listen(port, '127.0.0.1', () => {

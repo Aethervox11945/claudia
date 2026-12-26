@@ -1,4 +1,4 @@
-import type { Account, Append, Chat, Choice, Delta, Folder, Item, Page, RunChange } from '../shared/types'
+import type { Account, Append, Chat, Choice, Delta, Device, Folder, Item, Page, RunChange } from '../shared/types'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -18,6 +18,10 @@ const post = (path: string, body: object) =>
   call<unknown>(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-claude-phone': '1' }, body: JSON.stringify(body) })
 
 export const checkPaired = () => call<unknown>('/api/devices')
+
+export const loadDevices = () => call<{ devices: Device[] }>('/api/devices').then(d => d.devices)
+
+export const removeDevice = (id: string) => call<unknown>(`/api/devices/${id}`, { method: 'DELETE', headers: { 'x-claude-phone': '1' } })
 
 export const pair = (code: string, name: string) =>
   post('/api/pair', { code, name })

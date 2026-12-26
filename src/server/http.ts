@@ -12,7 +12,7 @@ import type { Accounts } from './accounts'
 import type { Live } from './live'
 import { RunRefusal } from './runs'
 import type { Runs } from './runs'
-import { readLine, readPage } from './transcript'
+import { readImage, readLine, readPage } from './transcript'
 
 export type Options = {
   auth: Auth
@@ -150,6 +150,7 @@ export function createHelper({ auth, index, live, runs, accounts, webDir, port, 
       const id = /^\/api\/devices\/([\w-]+)$/.exec(url.pathname)?.[1]
       if (!id || !auth.remove(id)) throw new Refusal(404, 'No such device.')
       live.dropDevice(id)
+      if (id === device.id) res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`)
       json(req, res, 200, { ok: true })
       return
     }
@@ -201,7 +202,7 @@ export function createHelper({ auth, index, live, runs, accounts, webDir, port, 
     }
 
     if (url.pathname === '/api/devices') {
-      json(req, res, 200, { devices: auth.list(), current: device.id })
+      json(req, res, 200, { devices: auth.list().map(d => ({ ...d, isCurrent: d.id === device.id })) })
       return
     }
 
@@ -216,7 +217,7 @@ export function createHelper({ auth, index, live, runs, accounts, webDir, port, 
       return
     }
 
-    const [, id, what] = /^\/api\/chats\/([\w-]+)\/(messages|line)$/.exec(url.pathname) ?? []
+    const [, id, what] = /^\/api\/chats\/([\w-]+)\/(messages|line|image)$/.exec(url.pathname) ?? []
     if (id && what) {
       if (!index.pathOf(id)) await index.refresh()
       const path = index.pathOf(id)
@@ -232,6 +233,14 @@ export function createHelper({ auth, index, live, runs, accounts, webDir, port, 
         const value = Number(text)
         if (!Number.isSafeInteger(value) || value < 0) throw new Refusal(400, `Bad ${name}.`)
         return value
+      }
+      if (what === 'image') {
+        const image = await readImage(path, param('at') ?? 0, param('i') ?? 0)
+        if (!image) throw new Refusal(404, 'No such image.')
+        // Kept nowhere on the phone, like the rest of a chat.
+        res.writeHead(200, { 'Content-Type': image.type, 'Content-Length': image.body.length, 'Cache-Control': 'no-store' })
+        res.end(image.body)
+        return
       }
       if (what === 'line') json(req, res, 200, { items: await readLine(path, param('at') ?? 0) })
       else json(req, res, 200, await readPage(path, param('before'), Math.min(param('limit') ?? 60, 200)))

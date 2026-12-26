@@ -20,3 +20,11 @@ export const returns = (id: string, content: unknown, toolUseResult?: object, is
 export const bookkeeping = (size: number) => ({ type: 'api-request-blob', sessionId: 'x', hash: 'h', message: 'x'.repeat(size) })
 
 export const toText = (rows: object[]) => rows.map(r => `${JSON.stringify(r)}\n`).join('')
+
+export const picture = (data: Buffer, media_type = 'image/png') => ({ type: 'image', source: { type: 'base64', media_type, data: data.toString('base64') } })
+
+export const withImages = (text: string, images: object[]) =>
+  row('user', { message: { role: 'user', content: [...(text ? [{ type: 'text', text }] : []), ...images] }, origin: { kind: 'human' } })
+
+export const queued = (text: string, images: object[]) =>
+  row('attachment', { attachment: { type: 'queued_command', commandMode: 'prompt', prompt: [{ type: 'text', text }, ...images] } })

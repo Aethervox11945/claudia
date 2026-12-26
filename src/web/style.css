@@ -197,8 +197,11 @@ legend { padding: 0 0 6px; font-weight: 600; overflow-wrap: anywhere; }
 .person { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 14px; background: var(--soft); color: var(--muted); }
 .person svg { width: 22px; }
 .accounts { padding: 18px var(--edge) calc(env(safe-area-inset-bottom) + 28px); }
-.accounts > * + * { margin-top: 14px; }
-.accounts > p:empty { display: none; }
+.accounts section > * + * { margin-top: 14px; }
+.accounts section > p:empty { display: none; }
+.accounts section + section { margin-top: 32px; }
+.accounts h2 { padding: 0; font-size: 18px; font-weight: 650; color: var(--text); }
+.accounts section > h2 + p { margin-top: 4px; }
 .accounts ul { margin: 14px 0 0; padding: 0; list-style: none; }
 .accounts li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 12px 0; }
 .accounts li + li { border-top: 1px solid var(--line); }
@@ -213,3 +216,23 @@ legend { padding: 0 0 6px; font-weight: 600; overflow-wrap: anywhere; }
 .folders .option { min-height: 60px; }
 .folders .option > span { min-width: 0; font-weight: 550; overflow-wrap: anywhere; }
 .folders .option .sub { font-weight: 400; }
+
+/* Images */
+.pictures { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.mine .pictures { margin: 0 -8px 10px; }
+.mine .pictures:last-child { margin-bottom: 0; }
+.mine .picture { background: var(--line); }
+/* A fixed size, so nothing moves when they arrive. */
+.picture { display: block; width: 90px; height: 90px; border-radius: 12px; overflow: hidden; background: var(--soft); }
+.one .picture { width: min(240px, 100%); height: 180px; }
+.picture img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.missing { padding: 8px; font-size: 13px; color: var(--muted); border: 1px solid var(--line); }
+.viewer { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; }
+.viewer[open] { display: flex; flex-direction: column; animation: show .15s; }
+.canvas { flex: 1; min-height: 0; display: flex; overflow: auto; overscroll-behavior: contain; }
+.canvas button { display: flex; margin: auto; max-width: 100%; max-height: 100%; }
+.canvas img { max-width: 100%; max-height: 100%; object-fit: contain; margin: auto; }
+.canvas.big button { max-width: none; max-height: none; flex: none; }
+.canvas.big img { max-width: none; max-height: none; }
+.viewer footer { display: flex; justify-content: center; padding: 10px 16px calc(env(safe-area-inset-bottom) + 14px); }
+.viewer .button { min-width: 160px; background: #2A2F2D; color: #fff; }

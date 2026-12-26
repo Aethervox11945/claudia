@@ -4,6 +4,7 @@ import type { Append, Chat, Cut, Delta, DiffLine, Item, RunView } from '../share
 import { ApiError, loadLine, loadPage } from './api'
 import type { Connection } from './api'
 import { Composer } from './composer'
+import { Images } from './image'
 import { Markdown } from './markdown'
 import { AskSheet } from './sheet'
 import { TakeOver } from './takeover'
@@ -63,6 +64,7 @@ function CallBody({ chat, call: given }: { chat: string; call: Call }) {
     <div class="call-body">
       {call.tool.detail && <pre tabIndex={0}><code>{call.tool.detail}</code></pre>}
       {call.result?.text && <pre tabIndex={0} class={call.result.error ? 'out bad' : 'out'}><code>{call.result.text}</code></pre>}
+      {call.result && <Images chat={chat} at={call.result.at} images={call.result.images} />}
       {!call.result && <p class="sub">No result yet</p>}
       {more}
     </div>
@@ -117,11 +119,11 @@ const Edit = memo(function Edit({ chat, call: given }: { chat: string; call: Cal
   )
 }, (a, b) => a.chat === b.chat && sameCall(a.call, b.call))
 
-const Prompt = memo(function Prompt({ item }: { item: Extract<Item, { k: 'user' }> }) {
+const Prompt = memo(function Prompt({ chat, item }: { chat: string; item: Extract<Item, { k: 'user' }> }) {
   return (
     <div class="mine">
+      <Images chat={chat} at={item.at} images={item.images} />
       {item.text}
-      {item.images > 0 && <span class="sub">{item.images === 1 ? 'Image attached' : `${item.images} images attached`}</span>}
     </div>
   )
 })
@@ -129,7 +131,7 @@ const Prompt = memo(function Prompt({ item }: { item: Extract<Item, { k: 'user' 
 function RowView({ chat, row }: { chat: string; row: Row }) {
   if (row.k === 'tools') return <Tools chat={chat} calls={row.calls} />
   if (row.k === 'edit') return <Edit chat={chat} call={row.call} />
-  if (row.item.k === 'user') return <Prompt item={row.item} />
+  if (row.item.k === 'user') return <Prompt chat={chat} item={row.item} />
   if (row.item.k === 'text') return <Markdown text={row.item.text} />
 
   return <p class="note">{row.item.k === 'note' && row.item.text}</p>

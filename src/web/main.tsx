@@ -97,7 +97,7 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
     <>
       <div class="screen" inert={open !== undefined}><List chats={chats} isOnline={isOnline} /></div>
       {open === 'new' && <div class="screen over"><NewChat isOnline={isOnline} /></div>}
-      {open === 'accounts' && <div class="screen over"><Accounts isOnline={isOnline} isRunning={[...(chats?.values() ?? [])].some(c => c.isPhone)} /></div>}
+      {open === 'accounts' && <div class="screen over"><Accounts onUnpaired={() => { history.replaceState(null, '', '/'); onUnpaired() }} isOnline={isOnline} isRunning={[...(chats?.values() ?? [])].some(c => c.isPhone)} /></div>}
       {open && !SCREENS.includes(open) && <div class="screen over" key={open}><ChatView id={open} chat={chats?.get(open)} isOnline={isOnline} connection={connection} hooks={hooks} /></div>}
     </>
   )
@@ -124,6 +124,8 @@ function App() {
 
 // iOS lays the keyboard over the page; this keeps the bottom bar above it.
 const fit = () => {
+  // Zooming into an image shrinks the view too, but moves nothing.
+  if (visualViewport!.scale > 1.01) return
   const { style, dataset } = document.documentElement
   style.setProperty('--height', `${visualViewport!.height}px`)
   style.setProperty('--top', `${visualViewport!.offsetTop}px`)
