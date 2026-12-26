@@ -83,6 +83,16 @@ chat('Fix invoice rounding', 'billing-api', 0, [
   calls('w1', 'Bash', { command: 'npm test -- invoices --reporter=verbose && node scripts/compare-totals.js --from 2026-01-01 --to 2026-12-31', description: 'Run the invoice tests and compare totals' }),
 ], 'waiting')
 const live = chat('Migrate image uploads', 'storefront', 0, [prompt('Move the uploads to the new bucket'), says('Starting with the upload handler.')], 'busy')
+const storage = { questions: [{ question: 'Where should the thumbnails be kept?', header: 'Storage', multiSelect: false, options: [{ label: 'In the same bucket', description: 'Nothing new to set up' }, { label: 'In their own bucket', description: 'Can be emptied without risk' }] }] }
+const sizes = { questions: [{ question: 'Which sizes do you need?', header: 'Sizes', multiSelect: true, options: [{ label: 'Small', description: '' }, { label: 'Medium', description: '' }, { label: 'Large', description: '' }] }] }
+const askedRows = [
+  prompt('Make thumbnails for the uploads'),
+  calls('q1', 'AskUserQuestion', sizes), returns('q1', 'Your questions have been answered.', { ...sizes, answers: { 'Which sizes do you need?': 'Small, Large, and one for email' } }),
+  says('Three sizes then. One more thing before I start.'),
+  calls('q2', 'AskUserQuestion', storage),
+]
+chat('Thumbnails for uploads', 'storefront', 3, askedRows)
+chat('Thumbnails, asked on the PC', 'storefront', 2, askedRows, 'waiting')
 chat('Release notes draft', 'docs-site', 130, [prompt('Draft the release notes'), says('Here is a first draft.')], 'idle')
 const long: object[] = []
 for (let i = 1; i <= 400; i++) long.push(prompt(`Question ${i}`), says(`Answer ${i}. ${'This one explains a little more. '.repeat(i % 7)}`))

@@ -1,7 +1,7 @@
 import type { PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
 
-import type { Ask, Question } from '../shared/types'
-import { base, inputDiff } from './parse'
+import type { Ask } from '../shared/types'
+import { base, inputDiff, questionsIn } from './parse'
 import type { Json } from './parse'
 
 const MAX_DIFF = 3000
@@ -62,15 +62,8 @@ export type AskContext = {
 
 export function toAsk(name: string, input: Json, about: AskContext): Ask {
   const id = about.requestId
-  if (name === 'AskUserQuestion' && Array.isArray(input.questions)) {
-    const questions = (input.questions as Json[]).map((q): Question => ({
-      question: String(q?.question ?? ''),
-      header: String(q?.header ?? ''),
-      multi: q?.multiSelect === true,
-      options: (Array.isArray(q?.options) ? q.options : []).map((o: Json) => ({ label: String(o?.label ?? ''), description: String(o?.description ?? '') })),
-    }))
-    return { id, kind: 'question', questions }
-  }
+  const questions = questionsIn(name, input)
+  if (questions) return { id, kind: 'question', questions }
   if (name === 'ExitPlanMode') return { id, kind: 'plan', plan: String(input.plan ?? '') }
 
   const diff = inputDiff(name, input)

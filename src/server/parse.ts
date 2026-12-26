@@ -1,4 +1,4 @@
-import type { Cut, DiffLine, Item } from '../shared/types'
+import type { Cut, DiffLine, Item, Question } from '../shared/types'
 import { imagesIn } from './image'
 import { splitFiles } from './uploads'
 
@@ -62,6 +62,24 @@ export function inputDiff(name: string, input: Json): DiffLine[] | undefined {
   if (name === 'Edit' || name === 'MultiEdit') return edits.flatMap(e => [...allLines(e.old_string, 'del'), ...allLines(e.new_string, 'add')])
 
   return undefined
+}
+
+export function questionsIn(name: string, input: Json): Question[] | undefined {
+  if (name !== 'AskUserQuestion' || !Array.isArray(input.questions)) return undefined
+
+  return (input.questions as Json[]).map(q => ({
+    question: String(q?.question ?? ''),
+    header: String(q?.header ?? ''),
+    multi: q?.multiSelect === true,
+    options: (Array.isArray(q?.options) ? q.options : []).map((o: Json) => ({ label: String(o?.label ?? ''), description: String(o?.description ?? '') })),
+  }))
+}
+
+function answersIn(result: unknown): Record<string, string> | undefined {
+  const answers = (result as Json | undefined)?.answers
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return undefined
+
+  return Object.fromEntries(Object.entries(answers).map(([question, answer]) => [question, Array.isArray(answer) ? answer.join(', ') : String(answer)]))
 }
 
 function describeTool(name: string, input: Json): { label: string; detail: string; path?: string } {
@@ -165,10 +183,11 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
     const results = blocks.filter(b => b?.type === 'tool_result')
     for (const b of results) {
       const { text, cut } = clip(resultText(b.content), maxDetail)
+      const answers = results.length === 1 ? answersIn(j.toolUseResult) : undefined
       const patch = results.length === 1 ? patchLines(j.toolUseResult?.structuredPatch) : undefined
       row.items.push({
         ...place(), k: 'result', id: String(b.tool_use_id), text, error: b.is_error === true, images: placesOf(b.content),
-        cut: cut || (patch?.length ?? 0) > maxDiff, diff: patch?.slice(0, maxDiff),
+        cut: cut || (patch?.length ?? 0) > maxDiff, diff: patch?.slice(0, maxDiff), ...(answers ? { answers } : {}),
       })
     }
     if (results.length > 0 || j.isMeta === true || j.isCompactSummary === true || j.isVisibleInTranscriptOnly === true) return row
@@ -195,9 +214,10 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
         const { label, detail, path } = describeTool(String(b.name), input)
         const shown = clip(detail, maxDetail)
         const diff = inputDiff(String(b.name), input)
+        const questions = questionsIn(String(b.name), input)
         row.items.push({
           ...place(), k: 'tool', id: String(b.id), name: String(b.name), label: clip(label, 160).text, detail: shown.text, path,
-          cut: shown.cut || (diff?.length ?? 0) > maxDiff, diff: diff?.slice(0, maxDiff),
+          cut: shown.cut || (diff?.length ?? 0) > maxDiff, diff: diff?.slice(0, maxDiff), ...(questions ? { questions } : {}),
         })
       }
     }

@@ -1,4 +1,4 @@
-import type { Cut, Item } from '../shared/types'
+import type { Cut, Item, Question } from '../shared/types'
 
 export type Tool = Extract<Item, { k: 'tool' }>
 export type Result = Extract<Item, { k: 'result' }>
@@ -7,6 +7,7 @@ export type Call = { tool: Tool; result?: Result }
 export type Row =
   | { k: 'user' | 'text' | 'note'; key: string; item: Item }
   | { k: 'edit'; key: string; call: Call }
+  | { k: 'question'; key: string; call: Call }
   | { k: 'tools'; key: string; calls: Call[] }
 
 export const keyOf = (item: Item) => `${item.at}.${item.n}`
@@ -30,11 +31,36 @@ export function toRows(items: Item[], cuts: Cut[]): Row[] {
     const call = { tool: item, result: results.get(item.id) }
     const last = rows.at(-1)
     if (isEdit(item)) rows.push({ k: 'edit', key: keyOf(item), call })
+    else if (item.questions?.length) rows.push({ k: 'question', key: keyOf(item), call })
     else if (last?.k === 'tools') last.calls.push(call)
     else rows.push({ k: 'tools', key: keyOf(item), calls: [call] })
   }
 
   return rows
+}
+
+// The question everything stopped at, if nothing has been said since.
+export function openQuestion(items: Item[]): string | undefined {
+  const last = items.findLast(i => i.k !== 'result' && i.k !== 'note')
+  if (last?.k !== 'tool' || !last.questions?.length) return undefined
+  const result = items.find((i): i is Result => i.k === 'result' && i.id === last.id)
+
+  return !result || result.error ? last.id : undefined
+}
+
+// Which options an answer names, and what it says beyond them.
+export function readAnswer(q: Question, answer: string): { picked: string[]; own: string } {
+  if (!q.multi) return q.options.some(o => o.label === answer) ? { picked: [answer], own: '' } : { picked: [], own: answer }
+  let rest = `, ${answer}, `
+  const picked: string[] = []
+  // Longest first: one label can be a part of another.
+  for (const { label } of [...q.options].sort((a, b) => b.label.length - a.label.length)) {
+    if (!label || !rest.includes(`, ${label}, `)) continue
+    rest = rest.replace(`, ${label}, `, () => ', ')
+    picked.push(label)
+  }
+
+  return { picked, own: rest.replace(/^[, ]+|[, ]+$/g, '') }
 }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`

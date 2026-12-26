@@ -4,11 +4,13 @@ import type { Append, Chat, Cut, Delta, DiffLine, Item, RunView } from '../share
 import { ApiError, loadLine, loadPage } from './api'
 import type { Connection } from './api'
 import { Composer } from './composer'
+import { Code, CopyLine } from './copy'
 import { Images } from './image'
 import { Markdown } from './markdown'
+import { QuestionRow } from './question'
 import { AskSheet } from './sheet'
 import { TakeOver } from './takeover'
-import { summarize, toRows } from './rows'
+import { openQuestion, summarize, toRows } from './rows'
 import type { Call, Row } from './rows'
 
 const SHORT_DIFF = 8
@@ -62,8 +64,8 @@ function CallBody({ chat, call: given }: { chat: string; call: Call }) {
   const { call, more } = useFull(chat, given)
   return (
     <div class="call-body">
-      {call.tool.detail && <pre tabIndex={0}><code>{call.tool.detail}</code></pre>}
-      {call.result?.text && <pre tabIndex={0} class={call.result.error ? 'out bad' : 'out'}><code>{call.result.text}</code></pre>}
+      {call.tool.detail && <Code text={call.tool.detail} isPart={call.tool.cut && !!more} />}
+      {call.result?.text && <Code text={call.result.text} look={call.result.error ? 'out bad' : 'out'} isPart={call.result.cut && !!more} />}
       {call.result && <Images chat={chat} at={call.result.at} images={call.result.images} />}
       {!call.result && <p class="sub">No result yet</p>}
       {more}
@@ -108,13 +110,15 @@ const Edit = memo(function Edit({ chat, call: given }: { chat: string; call: Cal
   const removed = lines.filter(l => l.kind === 'del').length
   const isLong = lines.length > SHORT_DIFF + 2
   const failed = call.result?.error
+  const kept = lines.filter(l => l.kind !== 'del').map(l => l.text).join('\n')
   return (
     <div>
       <p class="edit-head"><span>{call.tool.label}{failed && <em> (failed)</em>}</span><span>{[added && `${added} added`, removed && `${removed} removed`].filter(Boolean).join(', ')}</span></p>
       <Diff lines={isLong && !isAll ? lines.slice(0, SHORT_DIFF) : lines} />
       {isLong && <button class="quiet" onClick={() => setAll(!isAll)}>{isAll ? 'Show less' : `Show all ${lines.length} lines`}</button>}
       {(isAll || !isLong) && more}
-      {failed && call.result?.text && <pre class="out bad" tabIndex={0}><code>{call.result.text}</code></pre>}
+      {!more && !failed && kept && <CopyLine label="Copy new code" text={kept} />}
+      {failed && call.result?.text && <Code text={call.result.text} look="out bad" />}
     </div>
   )
 }, (a, b) => a.chat === b.chat && sameCall(a.call, b.call))
@@ -132,11 +136,16 @@ const Prompt = memo(function Prompt({ chat, item }: { chat: string; item: Extrac
   )
 })
 
-function RowView({ chat, row }: { chat: string; row: Row }) {
+const Answer = memo(function Answer({ text }: { text: string }) {
+  return <div class="answer"><Markdown text={text} /><CopyLine text={text} /></div>
+})
+
+function RowView({ chat, row, openId, onSent }: { chat: string; row: Row; openId: string | undefined; onSent: () => void }) {
   if (row.k === 'tools') return <Tools chat={chat} calls={row.calls} />
   if (row.k === 'edit') return <Edit chat={chat} call={row.call} />
+  if (row.k === 'question') return <QuestionRow chat={chat} call={row.call} canAnswer={row.call.tool.id === openId} onSent={onSent} />
   if (row.item.k === 'user') return <Prompt chat={chat} item={row.item} />
-  if (row.item.k === 'text') return <Markdown text={row.item.text} />
+  if (row.item.k === 'text') return <Answer text={row.item.text} />
 
   return <p class="note">{row.item.k === 'note' && row.item.text}</p>
 }
@@ -293,6 +302,11 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
     return data.items.slice(turn + 1).find(i => i.k === 'tool' && !answered.has(i.id))
   }, [state, data])
 
+  const isQuestion = asked?.k === 'tool' && !!asked.questions?.length
+  const openId = useMemo(() => openQuestion(data?.items ?? []), [data])
+  const canAnswer = chat !== undefined && state === 'closed' && !isRunning && isOnline
+  const onSent = () => { atEnd.current = true; toEnd() }
+
   return (
     <>
       <header class="top">
@@ -309,7 +323,7 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
           <div class="rows" ref={content}>
             {older === 'failed' && <button class="quiet" onClick={() => void loadOlder(true)}>Couldn't load older messages. Try again</button>}
             {data.more && older !== 'failed' && <p class="note">Loading older messages</p>}
-            {rows.map(row => <RowView key={row.key} chat={id} row={row} />)}
+            {rows.map(row => <RowView key={row.key} chat={id} row={row} openId={canAnswer ? openId : undefined} onSent={onSent} />)}
             {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine">{m.text}<Files names={m.files} /></div>)}
             {partials.map(p => <Markdown key={p.key} text={p.text} />)}
             {isRunning && <p class="sub"><span class="pulse" aria-hidden="true" />{run.state === 'stopping' ? 'Stopping' : run.state === 'waiting' ? 'Waiting for your answer' : 'Working'}</p>}
@@ -327,14 +341,15 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
           {state === 'open' && <p>Open on your PC</p>}
           {state === 'waiting' && <>
             <p class="needs">Claude needs your answer on the PC</p>
-            {asked?.k === 'tool' && <><p class="sub">{asked.label}</p>{asked.detail && <pre tabIndex={0}><code>{asked.detail}</code></pre>}</>}
+            {isQuestion && <p class="sub">To answer from this phone, tap Continue here.</p>}
+            {asked?.k === 'tool' && !isQuestion && <><p class="sub">{asked.label}</p>{asked.detail && <Code text={asked.detail} isPart={asked.cut} />}</>}
           </>}
           <button class="button" disabled={!isOnline} onClick={() => setTaking(true)}>Continue here</button>
         </div>
       )}
-      {isTaking && state !== 'closed' && <TakeOver chat={id} state={state} onDone={() => setTaking(false)} onClose={() => setTaking(false)} />}
+      {isTaking && state !== 'closed' && <TakeOver chat={id} state={state} isQuestion={isQuestion} onDone={() => setTaking(false)} onClose={() => setTaking(false)} />}
       {data && chat && state === 'closed' && (
-        <Composer key={id} chat={id} run={run} shownIds={shownIds} isOnline={isOnline} onSent={() => { atEnd.current = true; toEnd() }} />
+        <Composer key={id} chat={id} run={run} shownIds={shownIds} isOnline={isOnline} onSent={onSent} />
       )}
       {run?.asks[0] && <AskSheet key={run.asks[0].id} chat={id} folder={chat?.folder ?? ''} ask={run.asks[0]} left={run.asks.length - 1} />}
     </>

@@ -6,6 +6,8 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **You stay in charge:** Claude asks before it runs a command or edits a file. The exact command or change is on the screen, with **Allow**, **Allow for this run** and **Don't allow**. What your Claude Code settings already allow runs without asking.
 - **One writer at a time:** a chat that is open on the PC can be read. To write in it, tap **Continue here**, which closes it on the PC first.
 - **Photos and files:** tap **+** beside the message box. Up to 10 per message, 25 MB each.
+- **Copy:** tap the copy button on code, commands and Claude's messages. After copying a message, **Select a part** lets you pick just some of it.
+- **Questions:** when Claude offers choices, tap one or write your own answer.
 - **Model and effort:** tap the line above the message box. Your choice holds for that chat.
 - **Accounts:** switch between the CLI logins saved by the account switcher. This changes the account for every Claude Code on the PC, but not for the Claude app.
 - **Notifications:** when Claude needs your answer or finishes.

@@ -37,9 +37,11 @@ let api: Awaited<ReturnType<typeof startMockApi>>
 const index = new ChatIndex()
 const runs = new Runs(index, () => isolatedEnv(config, api.url), () => true)
 const started: ChildProcess[] = []
+const sessions: { close(): void }[] = []
 before(async () => void (api = await startMockApi(reply)))
 after(() => {
   runs.close()
+  for (const s of sessions) s.close()
   for (const p of started) p.kill()
   api.close()
   rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 })
@@ -79,9 +81,12 @@ async function openOnPc(text: string, status: string) {
     await new Promise(() => undefined)
   }
   const session = query({ prompt: prompts(), options: { cwd, resume: id, env: isolatedEnv(config, api.url), canUseTool: async (_n, input) => ({ behavior: 'allow', updatedInput: input }) } })
+  sessions.push(session)
   void (async () => {
     for await (const _ of session);
   })().catch(() => undefined)
+  // A session is idle for a moment before it takes up its first message, too.
+  if (status === 'idle') await until('its answer', async () => (await texts(id)).at(-1) === 'Hello.')
   const record = await until(`a session that is ${status}`, async () => (await readRunning()).find(r => r.sessionId === id && r.status === status))
   await index.refresh()
   return { id, record }

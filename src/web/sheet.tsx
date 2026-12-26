@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Ask, Choice, Question } from '../shared/types'
 import { answerAsk, ApiError } from './api'
 import { Diff } from './chat'
+import { Code } from './copy'
 import { Markdown } from './markdown'
 
-function Questions({ questions, onChange }: { questions: Question[]; onChange: (answers: Record<string, string> | undefined) => void }) {
+export function Questions({ questions, onChange, name = 'q' }: { questions: Question[]; name?: string; onChange: (answers: Record<string, string> | undefined) => void }) {
   const [picked, setPicked] = useState<string[][]>(() => questions.map(() => []))
   const [other, setOther] = useState<string[]>(() => questions.map(() => ''))
 
@@ -26,7 +27,7 @@ function Questions({ questions, onChange }: { questions: Question[]; onChange: (
           {q.multi && <p class="sub">Choose any that apply</p>}
           {q.options.map(o => (
             <label class="option" key={o.label}>
-              <input type={q.multi ? 'checkbox' : 'radio'} name={`q${i}`} checked={picked[i]!.includes(o.label)}
+              <input type={q.multi ? 'checkbox' : 'radio'} name={`${name}.${i}`} checked={picked[i]!.includes(o.label)}
                 onChange={e => {
                   const isOn = e.currentTarget.checked
                   setPicked(p => set(p, i, q.multi ? (isOn ? [...p[i]!, o.label] : p[i]!.filter(l => l !== o.label)) : [o.label]))
@@ -100,7 +101,7 @@ export function AskSheet({ chat, folder, ask, left }: { chat: string; folder: st
       </header>
       <div class="ask" tabIndex={0}>
         {ask.kind === 'tool' && <>
-          <pre><code>{ask.detail}</code></pre>
+          <Code text={ask.detail} />
           {ask.diff && ask.diff.length > 0 && <Diff lines={ask.diff} />}
           {ask.hidden > 0 && <p class="error">{ask.hidden} more lines are not shown here. Look at them on your PC before you allow this.</p>}
           {ask.notes.map(n => <p class="fact">{n}</p>)}

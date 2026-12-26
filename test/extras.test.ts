@@ -21,7 +21,7 @@ import { MAX_UPLOAD } from '../src/shared/types'
 import type { Model } from '../src/shared/types'
 import { isolatedEnv, startMockApi } from './mock-api'
 import type { Block } from './mock-api'
-import { prompt, says, toText } from './lines'
+import { calls, prompt, says, toText } from './lines'
 
 // Attachments, models and effort: real Claude Code and a mock API.
 const root = mkdtempSync(join(tmpdir(), 'phone-x-'))
@@ -254,4 +254,16 @@ test('unknown models are refused, and a run that is going keeps its own', async 
   await ended(chat)
   assert.deepEqual((await userItems(chat)).slice(-1).map((i: any) => [i.text, i.images]), [['and this', [0]]])
   assert.ok(readFileSync(index.pathOf(chat)!, 'utf8').includes('and this'))
+})
+
+test('a question a closed session left open can be answered with a message', async () => {
+  const id = randomUUID()
+  const [first, asks] = [prompt('Paint it'), calls('toolu_left', 'AskUserQuestion', { questions: [{ question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Red', description: '' }, { label: 'Blue', description: '' }] }] })]
+  writeFileSync(join(project, `${id}.jsonl`), toText([first, { ...asks, parentUuid: first.uuid }].map(l => ({ ...l, cwd, sessionId: id }))))
+  assert.equal((await send(id, { text: 'Which color?\nBlue' })).status, 200)
+  await ended(id)
+  assert.equal(runs.view(id), null)
+  assert.match(JSON.stringify(lastUser(main().at(-1))), /Which color\?\\nBlue/)
+  const { items } = (await call(`/api/chats/${id}/messages`)).body
+  assert.deepEqual(items.slice(-2).map((i: any) => i.text), ['Which color?\nBlue', 'Fine.'])
 })

@@ -1,0 +1,119 @@
+import { useEffect, useRef, useState } from 'preact/hooks'
+
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    // Refused, or a page without HTTPS: the older way still works there.
+  }
+  const from = document.activeElement as HTMLElement | null
+  const box = document.createElement('textarea')
+  box.value = text
+  box.readOnly = true
+  box.className = 'sr'
+  // Outside an open sheet nothing can be selected.
+  const parent = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body
+  parent.append(box)
+  box.select()
+  let isDone = false
+  try {
+    isDone = document.execCommand('copy')
+  } catch {
+    // Not there either.
+  }
+  box.remove()
+  from?.focus({ preventScroll: true })
+
+  return isDone
+}
+
+// Copies, and says so for a while. Where copying fails, the text opens to be
+// selected by hand.
+function useCopy(text: string, ms: number) {
+  const [isCopied, setCopied] = useState(false)
+  const [isSelecting, setSelecting] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const run = async () => {
+    const isDone = await copy(text)
+    setCopied(isDone)
+    setSelecting(!isDone)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setCopied(false), ms)
+  }
+
+  return { run, isCopied, select: () => setSelecting(true), sheet: isSelecting && <SelectSheet text={text} onClose={() => setSelecting(false)} /> }
+}
+
+const Icon = ({ isCopied }: { isCopied: boolean }) => (
+  <svg viewBox="0 0 20 20" aria-hidden="true">
+    {isCopied ? <path d="m4.5 10.5 3.5 3.5 7.5-8" /> : <path d="M9 7h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM4.5 13A1.5 1.5 0 0 1 3 11.5V5a2 2 0 0 1 2-2h6.5A1.5 1.5 0 0 1 13 4.5" />}
+  </svg>
+)
+
+// Code, a command or its output. `isPart`: the rest has not been loaded.
+export function Code({ text, look, isPart = false }: { text: string; look?: string; isPart?: boolean }) {
+  const { run, isCopied, sheet } = useCopy(text, 2000)
+  return (
+    <div class="code">
+      <pre tabIndex={0} class={look}><code>{text}</code></pre>
+      <button class="copy" aria-label={isCopied ? 'Copied' : isPart ? 'Copy the part shown' : 'Copy'} onClick={() => void run()}><Icon isCopied={isCopied} /></button>
+      {sheet}
+    </div>
+  )
+}
+
+export function CopyLine({ text, label = 'Copy' }: { text: string; label?: string }) {
+  const { run, isCopied, select, sheet } = useCopy(text, 6000)
+  return (
+    <>
+      <div class="copy-line">
+        <button onClick={() => void run()}><Icon isCopied={isCopied} /><span aria-live="polite">{isCopied ? 'Copied' : label}</span></button>
+        {isCopied && <button onClick={select}>Select a part</button>}
+      </div>
+      {sheet}
+    </>
+  )
+}
+
+function SelectSheet({ text, onClose }: { text: string; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const [part, setPart] = useState('')
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    dialog.current?.showModal()
+    // Opening moves the caret, and with it the view, to the end.
+    box.current?.setSelectionRange(0, 0)
+    box.current?.scrollTo(0, 0)
+  }, [])
+
+  const look = () => {
+    const el = box.current
+    if (el) setPart(el.value.slice(el.selectionStart, el.selectionEnd))
+  }
+  useEffect(() => {
+    document.addEventListener('selectionchange', look)
+    return () => document.removeEventListener('selectionchange', look)
+  }, [])
+
+  const onCopy = async () => {
+    if (await copy(part)) onClose()
+    else setSaid("Your browser didn't allow copying. Hold the selected text and choose Copy.")
+  }
+
+  return (
+    <dialog class="sheet select" ref={dialog} aria-labelledby="select-title" onCancel={e => { e.preventDefault(); onClose() }}>
+      <header><div><h2 id="select-title">Select a part</h2><p class="sub">Hold a word, then drag the handles.</p></div></header>
+      <textarea ref={box} readOnly inputMode="none" aria-label="Text to select from" value={text} onSelect={look} />
+      <footer>
+        <p class="error" aria-live="polite">{said}</p>
+        <div class="pair-of">
+          <button class="button" onClick={onClose}>Close</button>
+          <button class="button main" disabled={part === ''} onClick={() => void onCopy()}>Copy selected</button>
+        </div>
+      </footer>
+    </dialog>
+  )
+}

@@ -7,7 +7,7 @@ import { after, test } from 'node:test'
 import { cleanPrompt, parseLine } from '../src/server/parse'
 import { Follower, readImage, readLine, readPage } from '../src/server/transcript'
 import type { Item } from '../src/shared/types'
-import { toRows } from '../src/web/rows'
+import { openQuestion, readAnswer, toRows } from '../src/web/rows'
 import { bookkeeping, calls, picture, prompt, queued, returns, says, toText, withImages } from './lines'
 
 const dir = mkdtempSync(join(tmpdir(), 'phone-t-'))
@@ -169,4 +169,43 @@ test('images are named by their place, and only real pictures come out', async (
   assert.equal((await readImage(path, items[2]!.at, 0))?.type, 'image/jpeg')
   assert.deepEqual(await readImage(path, items[3]!.at, 0), { type: 'image/png', body: png })
   for (const [at, i] of [[items[4]!.at, 0], [items[0]!.at, 2], [items[0]!.at + 1, 0], [1e9, 0]] as const) assert.equal(await readImage(path, at, i), undefined)
+})
+
+const colors = { questions: [{ question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Red', description: 'Warm' }, { label: 'Blue', description: '' }] }] }
+
+test('a question keeps its choices and what was answered, on a line of its own', () => {
+  const items = [
+    calls('b', 'Bash', { command: 'ls' }), returns('b', 'x'),
+    calls('q', 'AskUserQuestion', colors), returns('q', 'Answered.', { ...colors, answers: { 'Which color?': 'Blue' } }),
+    calls('c', 'Bash', { command: 'ls' }),
+  ].flatMap((line, at) => parse(line).map(i => ({ ...i, at })))
+  const rows = toRows(items, [])
+  assert.deepEqual(rows.map(r => r.k), ['tools', 'question', 'tools'])
+  const row = rows[1]
+  assert.ok(row?.k === 'question')
+  assert.deepEqual(row.call.tool.questions?.[0]?.options, colors.questions[0]!.options)
+  assert.deepEqual(row.call.result?.answers, { 'Which color?': 'Blue' })
+  // Other tools, and shapes nobody knows, stay ordinary.
+  assert.equal((parse(calls('x', 'AskUserQuestion', { questions: 'odd' }))[0] as any).questions, undefined)
+  assert.equal((parse(returns('x', 'y', { answers: ['odd'] }))[0] as any).answers, undefined)
+})
+
+test('a question is open until it is answered or the chat goes on', () => {
+  const open = (...lines: object[]) => openQuestion(lines.flatMap(parse))
+  const ask = calls('q', 'AskUserQuestion', colors)
+  assert.equal(open(prompt('Hi'), ask), 'q')
+  assert.equal(open(ask, returns('q', 'Interrupted', undefined, true)), 'q')
+  assert.equal(open(ask, returns('q', 'Answered.')), undefined)
+  assert.equal(open(ask, prompt('Never mind')), undefined)
+  assert.equal(open(ask, returns('q', 'No', undefined, true), says('Then I will choose.')), undefined)
+  assert.equal(open(calls('b', 'Bash', { command: 'ls' })), undefined)
+  assert.equal(open(), undefined)
+})
+
+test('answers are matched to their options', () => {
+  const q = (multi: boolean, ...labels: string[]) => ({ question: '', header: '', multi, options: labels.map(label => ({ label, description: '' })) })
+  assert.deepEqual(readAnswer(q(false, 'Red', 'Blue'), 'Blue'), { picked: ['Blue'], own: '' })
+  assert.deepEqual(readAnswer(q(false, 'Red', 'Blue'), 'Red, but dark'), { picked: [], own: 'Red, but dark' })
+  assert.deepEqual(readAnswer(q(true, 'A', 'A, B', 'C'), 'A, B, C'), { picked: ['A, B', 'C'], own: '' })
+  assert.deepEqual(readAnswer(q(true, 'Small', 'Large'), 'Large, and $& more'), { picked: ['Large'], own: 'and $& more' })
 })

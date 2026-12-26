@@ -23,8 +23,8 @@ export type Item = Base &
   (
     | { k: 'user'; id?: string; text: string; images: number[]; files?: string[] }
     | { k: 'text'; id?: string; text: string }
-    | { k: 'tool'; id: string; name: string; label: string; detail: string; cut: boolean; diff?: DiffLine[]; path?: string }
-    | { k: 'result'; id: string; text: string; cut: boolean; error: boolean; diff?: DiffLine[]; images: number[] }
+    | { k: 'tool'; id: string; name: string; label: string; detail: string; cut: boolean; diff?: DiffLine[]; path?: string; questions?: Question[] }
+    | { k: 'result'; id: string; text: string; cut: boolean; error: boolean; diff?: DiffLine[]; images: number[]; answers?: Record<string, string> }
     | { k: 'note'; text: string }
   )
 

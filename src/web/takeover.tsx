@@ -6,13 +6,14 @@ const WARNING = {
   working: 'Claude is in the middle of a task. This stops it now, and may leave changes half done.',
   waiting: 'Claude is waiting for your answer on the PC. This drops that question and stops the task, which may leave changes half done.',
 }
+const QUESTION = 'Claude is waiting for your answer on the PC. This stops the task there. You can then answer the question here, and Claude goes on from it.'
 
-export function TakeOver({ chat, state, onDone, onClose }: { chat: string; state: Exclude<ChatState, 'closed'>; onDone: () => void; onClose: () => void }) {
+export function TakeOver({ chat, state, isQuestion, onDone, onClose }: { chat: string; isQuestion: boolean; state: Exclude<ChatState, 'closed'>; onDone: () => void; onClose: () => void }) {
   const [isReady, setReady] = useState(false)
   const [isBusy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
-  const warning = state === 'open' ? undefined : WARNING[state]
+  const warning = state === 'open' ? undefined : state === 'waiting' && isQuestion ? QUESTION : WARNING[state]
 
   useEffect(() => dialog.current?.showModal(), [])
   // The words may have just changed under the thumb.

@@ -2,6 +2,7 @@ import { marked } from 'marked'
 import type { Token, Tokens } from 'marked'
 import type { ComponentChildren } from 'preact'
 import { memo } from 'preact/compat'
+import { Code } from './copy'
 
 // Markdown becomes elements, never HTML text, so nothing in a chat can add
 // markup or scripts to the page. Raw HTML shows as the text it is.
@@ -43,7 +44,7 @@ function block(token: Token): ComponentChildren {
       return <Tag>{inline(token.tokens)}</Tag>
     }
     case 'paragraph': return <p>{inline(token.tokens)}</p>
-    case 'code': return <pre tabIndex={0}><code>{token.text}</code></pre>
+    case 'code': return <Code text={token.text} />
     case 'blockquote': return <blockquote>{token.tokens?.map(block)}</blockquote>
     case 'list': {
       const list = token as Tokens.List
