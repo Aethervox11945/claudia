@@ -132,8 +132,8 @@ const api = await startMockApi(body => {
   const blocks = all.slice(all.findLastIndex(b => b.text?.startsWith('[Request interrupted')) + 1)
   const text = JSON.stringify(blocks)
   if (blocks.some(b => b.type === 'tool_result')) {
-    if (/plans.+\.md/.test(text) && !/plan mode/i.test(text)) return [use('ExitPlanMode', {})]
-    if (/plan mode/i.test(text)) return writePlan(body)
+    if (/plans.+\.md/.test(text) && !/approved/i.test(text) && !/plan mode/i.test(text)) return [use('ExitPlanMode', {})]
+    if (/plan mode/i.test(text) && !/approved/i.test(text)) return writePlan(body)
     return [{ type: 'text', slowly: true, text: 'That worked. The **first search** now takes the same time as the others, and nothing else changed.' }]
   }
   if (/question/i.test(text)) return [use('AskUserQuestion', { questions: [

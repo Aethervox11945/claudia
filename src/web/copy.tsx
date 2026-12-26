@@ -55,12 +55,12 @@ const Icon = ({ isCopied }: { isCopied: boolean }) => (
 )
 
 // Code, a command or its output. `isPart`: the rest has not been loaded.
-export function Code({ text, look, language, isPart = false }: { text: string; look?: string; language?: string; isPart?: boolean }) {
+export function Code({ text, look, language, label = language, isPart = false }: { text: string; look?: string; language?: string; label?: string; isPart?: boolean }) {
   const parts = useMemo(() => highlight(text, language), [text, language])
   const { run, isCopied, sheet } = useCopy(text, 2000)
   return (
     <div class="code">
-      <button class="copy" onClick={() => void run()}>{language && <span class="language">{language}</span>}<Icon isCopied={isCopied} /><span aria-live="polite">{isCopied ? 'Copied' : isPart ? 'Copy the part shown' : 'Copy'}</span></button>
+      <button class="copy" onClick={() => void run()}>{label && <span class="language">{label}</span>}<Icon isCopied={isCopied} /><span aria-live="polite">{isCopied ? 'Copied' : isPart ? 'Copy the part shown' : 'Copy'}</span></button>
       <pre tabIndex={0} class={look}><code>{parts.map(p => (p.kind ? <span class={`code-${p.kind}`}>{p.text}</span> : p.text))}</code></pre>
       {sheet}
     </div>

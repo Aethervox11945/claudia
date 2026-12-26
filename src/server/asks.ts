@@ -39,15 +39,15 @@ export function describeScope(updates: PermissionUpdate[]): string {
 
 function titleOf(name: string, input: Json): string {
   const file = base(String(input.file_path ?? input.notebook_path ?? ''))
-  if (name === 'Bash' || name === 'PowerShell') return 'Run this command?'
-  if (name === 'Write') return `Write ${file}?`
-  if (name === 'Edit' || name === 'MultiEdit' || name === 'NotebookEdit') return `Edit ${file}?`
-  if (name === 'Read') return `Read ${file}?`
-  if (name === 'WebFetch') return 'Open this web page?'
-  if (name === 'WebSearch') return 'Search the web?'
+  if (name === 'Bash' || name === 'PowerShell') return 'Allow Claude to run this command?'
+  if (name === 'Write') return `Allow Claude to write ${file}?`
+  if (name === 'Edit' || name === 'MultiEdit' || name === 'NotebookEdit') return `Allow Claude to edit ${file}?`
+  if (name === 'Read') return `Allow Claude to read ${file}?`
+  if (name === 'WebFetch') return 'Allow Claude to open this web page?'
+  if (name === 'WebSearch') return 'Allow Claude to search the web?'
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
 
-  return mcp ? `Use ${mcp[2]} from ${mcp[1]}?` : `Use ${name}?`
+  return mcp ? `Allow Claude to use ${mcp[2]} from ${mcp[1]}?` : `Allow Claude to use ${name}?`
 }
 
 export type AskContext = {

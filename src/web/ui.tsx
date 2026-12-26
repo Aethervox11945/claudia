@@ -32,9 +32,10 @@ export const Loading = ({ what }: { what: string }) => (
 )
 
 // One of several, with a tick at the chosen one.
-export function Option({ name, about, isPicked, isOff = false, onPick }: { name: string; about?: string; isPicked: boolean; isOff?: boolean; onPick: () => void }) {
+export function Option({ d, name, about, isPicked, isOff = false, onPick }: { d?: string; name: string; about?: string; isPicked: boolean; isOff?: boolean; onPick: () => void }) {
   return (
     <button class="choice" aria-pressed={isPicked} disabled={isOff} onClick={onPick}>
+      {d && <span class="choice-icon"><Icon d={d} /></span>}
       <span class="choice-text">{name}{about && <span class="sub">{about}</span>}</span>
       <span class="picked-mark">{isPicked && <Icon d={TICK} />}</span>
     </button>
