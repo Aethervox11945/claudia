@@ -6,6 +6,7 @@ import { ApiError, checkPaired, Connection, pair } from './api'
 import { ChatView } from './chat'
 import type { ChatHooks } from './chat'
 import { List } from './list'
+import { feelNative, isCalm } from './native'
 import { NewChat } from './new'
 import { clearNotifications, keepPush } from './notifications'
 
@@ -61,7 +62,9 @@ function Pair({ code: scanned, onPaired }: { code: string | undefined; onPaired:
 function Main({ onUnpaired }: { onUnpaired: () => void }) {
   const [chats, setChats] = useState<Map<string, Chat>>()
   const [isOnline, setOnline] = useState(true)
-  const [open, setOpen] = useState(screenInUrl)
+  // The screen over the list, and the one that is sliding away.
+  const [{ open, leaving, how }, setView] = useState<{ open?: string; leaving?: string; how: 'slide' | 'fade' | 'still' }>(() => ({ open: screenInUrl(), how: 'still' }))
+  const isMoved = useRef(false)
   const hooks = useRef<ChatHooks>({}).current
   const [connection] = useState(() => new Connection({
     chats: ({ full, changed, gone }) => setChats(old => {
@@ -83,12 +86,18 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
       const id = screenInUrl()
       // Lets the back arrow undo the tap that opened the screen.
       if (id) history.replaceState({ inApp: true }, '')
-      setOpen(id)
+      // A swipe back that the phone has animated already needs nothing more.
+      const isStill = isMoved.current || isCalm()
+      isMoved.current = false
+      setView(old => ({ open: id, leaving: id || isStill ? undefined : old.open, how: isStill ? 'still' : id && old.open ? 'fade' : 'slide' }))
     }
+    const onPop = (e: PopStateEvent) => void (isMoved.current = (e as { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true)
+    addEventListener('popstate', onPop)
     addEventListener('hashchange', onHash)
     if (!open || SCREENS.includes(open)) connection.open()
     return () => {
       removeEventListener('hashchange', onHash)
+      removeEventListener('popstate', onPop)
       connection.close()
     }
   }, [])
@@ -102,6 +111,11 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
     navigator.serviceWorker?.addEventListener('message', onTap)
     return () => navigator.serviceWorker?.removeEventListener('message', onTap)
   }, [])
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => setView(v => ({ ...v, leaving: undefined })), 280)
+    return () => clearTimeout(timer)
+  }, [leaving])
   // What is on screen needs no notification any more.
   useEffect(() => {
     const clear = () => {
@@ -113,12 +127,14 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
   }, [open])
 
   // The list stays in place behind a chat, so going back keeps its position.
+  const shown = open ?? leaving
+  const over = { class: `screen over ${open ? how : 'gone'}`, inert: !open }
   return (
     <>
-      <div class="screen" inert={open !== undefined}><List chats={chats} isOnline={isOnline} /></div>
-      {open === 'new' && <div class="screen over"><NewChat isOnline={isOnline} /></div>}
-      {open === 'accounts' && <div class="screen over"><Accounts onUnpaired={() => { history.replaceState(null, '', '/'); onUnpaired() }} isOnline={isOnline} isRunning={[...(chats?.values() ?? [])].some(c => c.isPhone)} /></div>}
-      {open && !SCREENS.includes(open) && <div class="screen over" key={open}><ChatView id={open} chat={chats?.get(open)} isOnline={isOnline} connection={connection} hooks={hooks} /></div>}
+      <div class={`screen ${open ? 'behind' : ''} ${how}`} inert={open !== undefined}><List chats={chats} isOnline={isOnline} /></div>
+      {shown === 'new' && <div key="new" {...over}><NewChat isOnline={isOnline} /></div>}
+      {shown === 'accounts' && <div key="accounts" {...over}><Accounts onUnpaired={() => { history.replaceState(null, '', '/'); onUnpaired() }} isOnline={isOnline} isRunning={[...(chats?.values() ?? [])].some(c => c.isPhone)} /></div>}
+      {shown && !SCREENS.includes(shown) && <div key={shown} {...over}><ChatView id={shown} chat={chats?.get(shown)} isOnline={isOnline} connection={connection} hooks={hooks} /></div>}
     </>
   )
 }
@@ -157,4 +173,5 @@ if (window.visualViewport) {
   visualViewport!.addEventListener('scroll', fit)
 }
 
+feelNative()
 render(<App />, document.getElementById('app')!)

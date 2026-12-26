@@ -167,7 +167,7 @@ for (const p of people) {
     writeFileSync(join(config, '.claude.json'), JSON.stringify({ oauthAccount }))
   }
 }
-const port = 4518
+const port = Number(process.env.PORT) || 4518
 const auth = new Auth(join(config, 'claude-phone', 'devices.json'))
 for (const name of ['iPhone', 'Android phone']) auth.pair(auth.newCode(), name)
 const index = new ChatIndex()

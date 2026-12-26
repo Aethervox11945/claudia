@@ -80,6 +80,8 @@ export function upload(id: string, name: string, body: Blob, onProgress: (part: 
 
 export const sendNow = (chat: string, id: string) => post(`/api/chats/${chat}/now`, { id })
 
+export const renameChat = (chat: string, title: string) => post(`/api/chats/${chat}/rename`, { title })
+
 export const stopRun = (chat: string) => post(`/api/chats/${chat}/stop`, {})
 
 export const takeOver = (chat: string, isBusyOk: boolean) => post(`/api/chats/${chat}/take`, { isBusyOk })

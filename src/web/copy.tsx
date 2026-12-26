@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { highlight } from './highlight'
+import { Sheet } from './ui'
 
-async function copy(text: string): Promise<boolean> {
+export async function copy(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text)
     return true
@@ -53,12 +55,13 @@ const Icon = ({ isCopied }: { isCopied: boolean }) => (
 )
 
 // Code, a command or its output. `isPart`: the rest has not been loaded.
-export function Code({ text, look, isPart = false }: { text: string; look?: string; isPart?: boolean }) {
+export function Code({ text, look, language, isPart = false }: { text: string; look?: string; language?: string; isPart?: boolean }) {
+  const parts = useMemo(() => highlight(text, language), [text, language])
   const { run, isCopied, sheet } = useCopy(text, 2000)
   return (
     <div class="code">
-      <button class="copy" onClick={() => void run()}><Icon isCopied={isCopied} /><span aria-live="polite">{isCopied ? 'Copied' : isPart ? 'Copy the part shown' : 'Copy'}</span></button>
-      <pre tabIndex={0} class={look}><code>{text}</code></pre>
+      <button class="copy" onClick={() => void run()}>{language && <span class="language">{language}</span>}<Icon isCopied={isCopied} /><span aria-live="polite">{isCopied ? 'Copied' : isPart ? 'Copy the part shown' : 'Copy'}</span></button>
+      <pre tabIndex={0} class={look}><code>{parts.map(p => (p.kind ? <span class={`code-${p.kind}`}>{p.text}</span> : p.text))}</code></pre>
       {sheet}
     </div>
   )
@@ -94,13 +97,11 @@ export function CopyLine({ text, label = 'Copy' }: { text: string; label?: strin
   )
 }
 
-function SelectSheet({ text, onClose }: { text: string; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+export function SelectSheet({ text, onClose }: { text: string; onClose: () => void }) {
   const box = useRef<HTMLTextAreaElement>(null)
   const [part, setPart] = useState('')
   const [said, setSaid] = useState('')
   useEffect(() => {
-    dialog.current?.showModal()
     // Opening moves the caret, and with it the view, to the end.
     box.current?.setSelectionRange(0, 0)
     box.current?.scrollTo(0, 0)
@@ -121,7 +122,7 @@ function SelectSheet({ text, onClose }: { text: string; onClose: () => void }) {
   }
 
   return (
-    <dialog class="sheet select" ref={dialog} aria-labelledby="select-title" onCancel={e => { e.preventDefault(); onClose() }}>
+    <Sheet titleId="select-title" look="select" onClose={onClose}>
       <header><div><h2 id="select-title">Select a part</h2><p class="sub">Hold a word, then drag the handles.</p></div></header>
       <textarea ref={box} readOnly inputMode="none" aria-label="Text to select from" value={text} onSelect={look} />
       <footer>
@@ -131,6 +132,6 @@ function SelectSheet({ text, onClose }: { text: string; onClose: () => void }) {
           <button class="button main" disabled={part === ''} onClick={() => void onCopy()}>Copy selected</button>
         </div>
       </footer>
-    </dialog>
+    </Sheet>
   )
 }

@@ -240,7 +240,7 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       return
     }
     if (!isRead) {
-      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|now|stop|answer|take)$/.exec(url.pathname) ?? []
+      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|now|stop|answer|take|rename)$/.exec(url.pathname) ?? []
       if (req.method !== 'POST' || !chat || !act) throw new Refusal(404, 'Not found.')
       const body = await readBody(req)
       if (!index.pathOf(chat)) await index.refresh()
@@ -251,6 +251,10 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
         await runs.sendNow(chat, String(body.id))
       } else if (act === 'stop') {
         await runs.stop(chat)
+      } else if (act === 'rename') {
+        const title = typeof body.title === 'string' ? body.title.replace(/\s+/g, ' ').trim() : ''
+        if (!title || title.length > 120) throw new Refusal(400, 'A name needs 1 to 120 characters.')
+        if (!(await index.rename(chat, title))) throw new Refusal(409, 'This chat has only just begun. Try again in a moment.')
       } else if (act === 'take') {
         await runs.takeOver(chat, body.isBusyOk === true)
       } else {

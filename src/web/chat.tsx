@@ -3,23 +3,22 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Append, Chat, Cut, Delta, DiffLine, Item, RunView, Sent } from '../shared/types'
 import { ApiError, loadLine, loadPage, sendNow } from './api'
 import type { Connection } from './api'
+import { ChatActions, MessageActions } from './actions'
 import { Composer } from './composer'
 import { Code, CopyLine } from './copy'
 import { Images } from './image'
 import { Markdown } from './markdown'
+import { buzz, useHold } from './native'
 import { QuestionRow } from './question'
 import { AskSheet } from './sheet'
 import { TakeOver } from './takeover'
+import { Chevron, Fold, Icon, Loading, Offline, TopBar } from './ui'
 import { openQuestion, summarize, toRows } from './rows'
 import type { Call, Row } from './rows'
 
 const SHORT_DIFF = 8
 const MANY = 900
 const KEEP = 400
-
-const Chevron = ({ isOpen }: { isOpen: boolean }) => (
-  <svg class={isOpen ? 'chev up' : 'chev'} viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
-)
 
 export function Diff({ lines }: { lines: DiffLine[] }) {
   const mark = { add: '+', del: '−', same: '', gap: '' }
@@ -80,7 +79,7 @@ function CallLine({ chat, call }: { chat: string; call: Call }) {
       <button class="fold" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
         <span>{call.tool.label}{call.result?.error && <em> (failed)</em>}</span><Chevron isOpen={isOpen} />
       </button>
-      {isOpen && <CallBody chat={chat} call={call} />}
+      <Fold isOpen={isOpen}>{() => <CallBody chat={chat} call={call} />}</Fold>
     </div>
   )
 }
@@ -96,7 +95,7 @@ const Tools = memo(function Tools({ chat, calls }: { chat: string; calls: Call[]
       <button class="fold" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
         <span>{summarize(calls)}{failed > 0 && <em> ({failed} failed)</em>}</span><Chevron isOpen={isOpen} />
       </button>
-      {isOpen && <div class="calls">{calls.map(c => <CallLine key={c.tool.id} chat={chat} call={c} />)}</div>}
+      <Fold isOpen={isOpen} look="calls">{() => calls.map(c => <CallLine key={c.tool.id} chat={chat} call={c} />)}</Fold>
     </div>
   )
 }, (a, b) => a.chat === b.chat && a.calls.length === b.calls.length && a.calls.every((c, i) => sameCall(c, b.calls[i]!)))
@@ -154,25 +153,60 @@ function Held({ chat, message, isFirst, canSend }: { chat: string; message: Sent
 }
 
 const Prompt = memo(function Prompt({ chat, item }: { chat: string; item: Extract<Item, { k: 'user' }> }) {
+  const [isHeld, setHeld] = useState(false)
+  const hold = useHold(() => { if (item.text) setHeld(true) })
   return (
-    <div class="mine">
-      <Images chat={chat} at={item.at} images={item.images} />
-      {item.text}
-      <Files names={item.files ?? []} />
+    <>
+      <div class="mine" {...hold}>
+        <Images chat={chat} at={item.at} images={item.images} />
+        {item.text}
+        <Files names={item.files ?? []} />
+      </div>
+      {isHeld && <MessageActions chat={chat} text={item.text} isMine onClose={() => setHeld(false)} />}
+    </>
+  )
+})
+
+const Answer = memo(function Answer({ chat, text }: { chat: string; text: string }) {
+  const [isHeld, setHeld] = useState(false)
+  const hold = useHold(() => setHeld(true))
+  return (
+    <div class="answer">
+      <div {...hold}><Markdown text={text} /></div>
+      <CopyLine text={text} />
+      {isHeld && <MessageActions chat={chat} text={text} isMine={false} onClose={() => setHeld(false)} />}
     </div>
   )
 })
 
-const Answer = memo(function Answer({ text }: { text: string }) {
-  return <div class="answer"><Markdown text={text} /><CopyLine text={text} /></div>
-})
+const lasted = (seconds: number) => (seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`)
 
-function RowView({ chat, row, openId, onSent }: { chat: string; row: Row; openId: string | undefined; onSent: () => void }) {
-  if (row.k === 'tools') return <Tools chat={chat} calls={row.calls} />
-  if (row.k === 'edit') return <Edit chat={chat} call={row.call} />
+function Working({ state, since }: { state: RunView['state']; since: number | undefined }) {
+  const [start] = useState(Date.now)
+  const [now, setNow] = useState(start)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  // The clocks of the PC and the phone can differ a little.
+  const seconds = Math.max(0, Math.round((now - Math.min(since ?? start, start)) / 1000))
+  return (
+    <p class="working">
+      <span class="pulse" aria-hidden="true" />
+      <span role="status">{state === 'stopping' ? 'Stopping' : state === 'waiting' ? 'Waiting for your answer' : 'Working'}</span>
+      {state === 'working' && seconds > 2 && <time>{lasted(seconds)}</time>}
+    </p>
+  )
+}
+
+function RowView({ chat, row, openId, isNew, onSent }: { chat: string; row: Row; openId: string | undefined; isNew: boolean; onSent: () => void }) {
+  // Decided once: what is there already doesn't arrive again.
+  const [look] = useState(isNew ? 'arrive' : undefined)
+  if (row.k === 'tools') return <div class={look}><Tools chat={chat} calls={row.calls} /></div>
+  if (row.k === 'edit') return <div class={look}><Edit chat={chat} call={row.call} /></div>
   if (row.k === 'question') return <QuestionRow chat={chat} call={row.call} canAnswer={row.call.tool.id === openId} onSent={onSent} />
   if (row.item.k === 'user') return <Prompt chat={chat} item={row.item} />
-  if (row.item.k === 'text') return <Answer text={row.item.text} />
+  if (row.item.k === 'text') return <Answer chat={chat} text={row.item.text} />
 
   return <p class="note">{row.item.k === 'note' && row.item.text}</p>
 }
@@ -199,6 +233,9 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
   const content = useRef<HTMLDivElement>(null)
   const atEnd = useRef(true)
   const isLoading = useRef(false)
+  // Where the chat ended when it was opened.
+  const opened = useRef(Infinity)
+  const [isMenu, setMenu] = useState(false)
   // The height below the first message, to hold the view while older ones land above.
   const below = useRef<number | undefined>(undefined)
 
@@ -213,6 +250,7 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
       const page = await loadPage(id)
       setData({ items: page.items, cuts: page.cuts, start: page.start, more: page.more })
       atEnd.current = true
+      opened.current = page.end
       connection.follow(id, page.end)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Can't reach your PC.")
@@ -318,6 +356,12 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
   }, [state])
   const shownIds = useMemo(() => new Set(data?.items.map(i => ('id' in i ? i.id : undefined))), [data])
   const isRunning = run !== null && run.state !== 'failed'
+  const wasRunning = useRef(false)
+  useEffect(() => {
+    if (wasRunning.current && !isRunning) buzz(run === null ? 'done' : 'alert')
+    wasRunning.current = isRunning
+  }, [isRunning])
+  const since = useMemo(() => data?.items.findLast(i => i.k === 'user')?.time, [data])
   // The sheet shows it already.
   const isAsking = run?.asks.some(a => a.kind === 'question') === true
   // What the transcript shows already takes the place of these.
@@ -338,31 +382,28 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
 
   return (
     <>
-      <header class="top">
-        <a class="back" href="#/" aria-label="Back to chats" onClick={e => { if (history.state?.inApp) { e.preventDefault(); history.back() } }}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4-6 6 6 6" /></svg>
-        </a>
-        <div><h1 class="title">{chat?.title ?? 'Chat'}</h1><p class="sub">{chat?.folder}</p></div>
-      </header>
-      {!isOnline && <p class="offline" role="status">Can't reach your PC. Trying again.</p>}
+      <TopBar title={chat?.title ?? 'Chat'} about={chat?.folder}>
+        {chat && <button class="back end" aria-label="More for this chat" onClick={() => setMenu(true)}><Icon d="M4.5 10h.01M10 10h.01M15.5 10h.01" /></button>}
+      </TopBar>
+      {!isOnline && <Offline />}
       <main class="scroll thread" ref={scroller} onScroll={onScroll}>
         {error && !data && <div class="hint"><p>{error}</p><button class="button" onClick={load}>Try again</button></div>}
-        {!error && !data && <p class="hint late">Loading messages</p>}
+        {!error && !data && <Loading what="Loading messages" />}
         {data && (
           <div class="rows" ref={content}>
             {older === 'failed' && <button class="quiet" onClick={() => void loadOlder(true)}>Couldn't load older messages. Try again</button>}
             {data.more && older !== 'failed' && <p class="note">Loading older messages</p>}
-            {rows.filter(row => !(isAsking && row.k === 'question' && !row.call.result)).map(row => <RowView key={row.key} chat={id} row={row} openId={canAnswer ? openId : undefined} onSent={onSent} />)}
-            {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine">{m.text}<Files names={m.files} /></div>)}
+            {rows.filter(row => !(isAsking && row.k === 'question' && !row.call.result)).map(row => <RowView key={row.key} chat={id} row={row} openId={canAnswer ? openId : undefined} isNew={(row.k === 'tools' ? row.calls[0]!.tool.at : row.k === 'edit' || row.k === 'question' ? row.call.tool.at : row.item.at) >= opened.current} onSent={onSent} />)}
+            {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine arrive">{m.text}<Files names={m.files} /></div>)}
             {partials.map(p => <Markdown key={p.key} text={p.text} />)}
-            {isRunning && <p class="sub"><span class="pulse" aria-hidden="true" />{run.state === 'stopping' ? 'Stopping' : run.state === 'waiting' ? 'Waiting for your answer' : 'Working'}</p>}
+            {isRunning && <Working state={run.state} since={messages.some(m => !m.isHeld) ? undefined : since} />}
             {messages.filter(m => m.isHeld).map((m, i) => <Held key={m.id} chat={id} message={m} isFirst={i === 0} canSend={isOnline && run?.state !== 'stopping'} />)}
             {!data.more && rows.length === 0 && !isRunning && <p class="hint">Nothing has been said in this chat yet.</p>}
           </div>
         )}
       </main>
       {data && !isAtEnd && (
-        <div class="latest"><button onClick={() => toEnd(true)}>{hasNew ? 'New messages' : 'Latest'}</button></div>
+        <div class="latest"><button aria-label={hasNew ? 'New messages, go to the end' : 'Go to the end'} onClick={() => toEnd(true)}><Icon d="M10 4v12M4.5 10.5 10 16l5.5-5.5" />{hasNew && <i />}</button></div>
       )}
       {state !== 'closed' && (
         <div class={`status ${state}`} role="status">
@@ -376,6 +417,7 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
           <button class="button" disabled={!isOnline} onClick={() => setTaking(true)}>Continue here</button>
         </div>
       )}
+      {isMenu && chat && <ChatActions chat={chat} onClose={() => setMenu(false)} />}
       {isTaking && state !== 'closed' && <TakeOver chat={id} state={state} isQuestion={isQuestion} onDone={() => setTaking(false)} onClose={() => setTaking(false)} />}
       {data && chat && state === 'closed' && (
         <Composer key={id} chat={id} run={run} shownIds={shownIds} isOnline={isOnline} onSent={onSent} />

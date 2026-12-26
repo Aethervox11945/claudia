@@ -4,14 +4,17 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 
 - **Every chat, no setup:** all Claude Code chats on the PC are listed, whichever account started them. Watch them live, or start a new one in any project folder you've used before.
 - **Sorted by project:** each project is a folder with its chats inside. Tap **+** beside one to start a chat there. Worktrees Claude Code makes for a task are listed under their project.
+- **Pin and rename:** press and hold a chat, or tap **⋯** at its top. A new name shows on the PC too; pins are kept on this phone.
 - **You stay in charge:** Claude asks before it runs a command or edits a file. The exact command or change is on the screen, with **Allow**, **Allow for this run** and **Don't allow**. What your Claude Code settings already allow runs without asking.
 - **Fewer questions:** tap the shield in the message box. **Ask** asks before every edit and command, **Edits** lets Claude create, change and delete files in the project, and **Auto** lets it work while Claude Code checks each action for risks. The choice is for everything you send from your phone, until you change it.
 - **One writer at a time:** a chat that is open on the PC can be read. To write in it, tap **Continue here**, which closes it on the PC first.
 - **Send now:** a message you send while Claude works waits its turn. **Send now** under it stops what Claude is doing and sends it right away.
 - **Photos and files:** tap **+** beside the message box. Up to 10 per message, 25 MB each.
 - **Copy:** tap **Copy** on code, commands and Claude's messages. Tap a short snippet inside a sentence to copy just that. After copying a message, **Select a part** lets you pick just some of it.
+- **Press and hold a message** to copy it, select text or share it, or to edit and send one of yours again.
+- **Feels like an app:** popups can be dragged down to close, pictures zoom with two fingers, and the phone ticks when you tap, when Claude needs you and when it finishes. Turn the ticks off under **Settings**.
 - **Questions:** when Claude offers choices, tap one or write your own answer.
-- **Model and effort:** tap the line above the message box. Your choice holds for that chat.
+- **Model and effort:** tap the model name in the message box. Your choice holds for that chat.
 - **Accounts:** switch between the CLI logins saved by the account switcher. This changes the account for every Claude Code on the PC, but not for the Claude app.
 - **Notifications:** when Claude needs your answer or finishes.
 

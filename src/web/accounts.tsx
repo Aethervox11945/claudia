@@ -2,10 +2,26 @@ import { useEffect, useState } from 'preact/hooks'
 import type { Account } from '../shared/types'
 import { ApiError, loadAccounts, switchAccount } from './api'
 import { Devices } from './devices'
+import { buzz, canVibrate, isVibrating, setVibrating } from './native'
 import { Notifications } from './notifications'
+import { Loading, Offline, TopBar } from './ui'
 
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : "Can't reach your PC. Try again.")
 const NOTE = { expired: 'Expired. Sign in again on your PC.', 'app-only': 'Saved for the Claude app only' }
+
+function Vibration() {
+  const [isOn, setOn] = useState(isVibrating)
+  return (
+    <section>
+      <h2>Touch</h2>
+      <div class="group">
+        <button class="switch" role="switch" aria-checked={isOn} onClick={() => { setVibrating(!isOn); setOn(!isOn); buzz() }}>
+          <span>Vibration<span class="sub">A short tick when you tap, and when Claude needs you or finishes</span></span><i aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  )
+}
 
 export function Accounts({ isRunning, isOnline, onUnpaired }: { isRunning: boolean; isOnline: boolean; onUnpaired: () => void }) {
   const [accounts, setAccounts] = useState<Account[]>()
@@ -41,20 +57,15 @@ export function Accounts({ isRunning, isOnline, onUnpaired }: { isRunning: boole
   const isBlocked = isRunning || !isOnline || busy !== undefined
   return (
     <>
-      <header class="top">
-        <a class="back" href="#/" aria-label="Back to chats" onClick={e => { if (history.state?.inApp) { e.preventDefault(); history.back() } }}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12.5 4-6 6 6 6" /></svg>
-        </a>
-        <div><h1 class="title">Accounts and devices</h1></div>
-      </header>
-      {!isOnline && <p class="offline" role="status">Can't reach your PC. Trying again.</p>}
-      <main class="scroll accounts">
+      <TopBar title="Settings" />
+      {!isOnline && <Offline />}
+      <main class="scroll settings">
         <section>
           <h2>Claude accounts</h2>
           <p class="sub">Messages from your phone use this account, and so does Claude Code in a terminal on your PC. The Claude app keeps its own.</p>
-          {!accounts && !error && <p class="sub late">Loading accounts</p>}
+          {!accounts && !error && <Loading what="Loading accounts" />}
           {accounts?.length === 0 && <p>No saved logins yet. On your PC, open Claude Account Switcher and choose Add account.</p>}
-          <ul>
+          <ul class="group">
             {accounts?.map(a => (
               <li key={a.id}>
                 <div>
@@ -63,7 +74,7 @@ export function Accounts({ isRunning, isOnline, onUnpaired }: { isRunning: boole
                   {(a.state === 'expired' || a.state === 'app-only') && <p class="sub">{NOTE[a.state]}</p>}
                 </div>
                 {a.state === 'current' && <span class="needs">In use</span>}
-                {a.state === 'saved' && <button class="button" disabled={isBlocked} aria-label={`Switch to ${a.name}`} onClick={() => void change(a)}>{busy === a.id ? 'Switching' : 'Switch'}</button>}
+                {a.state === 'saved' && <button class="button small" disabled={isBlocked} aria-label={`Switch to ${a.name}`} onClick={() => void change(a)}>{busy === a.id ? 'Switching' : 'Switch'}</button>}
               </li>
             ))}
           </ul>
@@ -73,6 +84,7 @@ export function Accounts({ isRunning, isOnline, onUnpaired }: { isRunning: boole
           {error && !accounts && <button class="button" onClick={() => void load()}>Try again</button>}
         </section>
         <Notifications isOnline={isOnline} />
+        {canVibrate() && <Vibration />}
         <Devices isOnline={isOnline} onUnpaired={onUnpaired} />
       </main>
     </>

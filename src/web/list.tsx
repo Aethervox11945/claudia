@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Chat } from '../shared/types'
+import { ChatActions } from './actions'
+import { useHold } from './native'
 import { startIn } from './new'
+import { usePins } from './pins'
 import { toProjects, whenText } from './rows'
 import type { Project } from './rows'
+import { CROSS, Fold, Icon, Loading, Offline, PIN, PLUS } from './ui'
 
 const FEW = 5
 const MORE = 20
@@ -18,14 +22,20 @@ function readChoices(): Record<string, boolean> {
   }
 }
 
-function ChatRow({ chat }: { chat: Chat }) {
+function ChatRow({ chat, about }: { chat: Chat; about?: string }) {
+  const [isHeld, setHeld] = useState(false)
+  const hold = useHold(() => setHeld(true))
   return (
-    <a class="chat-row" href={`#/chat/${chat.id}`}>
-      <span class="line"><span class="title">{chat.title}</span><time>{whenText(chat.at)}</time></span>
-      {chat.state === 'waiting' && <span class="needs">Needs your answer</span>}
-      {chat.state === 'working' && <span class="sub"><span class="pulse" aria-hidden="true" />Working</span>}
-      {chat.state === 'open' && <span class="sub">Open on your PC</span>}
-    </a>
+    <>
+      <a class="chat-row" href={`#/chat/${chat.id}`} {...hold}>
+        <span class="line"><span class="title">{chat.title}</span><time>{whenText(chat.at)}</time></span>
+        {chat.state === 'waiting' && <span class="needs">Needs your answer</span>}
+        {chat.state === 'working' && <span class="sub"><span class="pulse" aria-hidden="true" />Working</span>}
+        {chat.state === 'open' && <span class="sub">Open on your PC</span>}
+        {chat.state === 'closed' && about && <span class="sub">{about}</span>}
+      </a>
+      {isHeld && <ChatActions chat={chat} onClose={() => setHeld(false)} />}
+    </>
   )
 }
 
@@ -50,15 +60,15 @@ function ProjectGroup({ project, isOpen, onToggle }: { project: Project; isOpen:
           </button>
         </h2>
         <a class="start" href="#/new" aria-label={`New chat in ${name}`} onClick={() => startIn(project.path)}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" /></svg>
+          <Icon d={PLUS} />
         </a>
       </div>
-      {isOpen && (
-        <div class="project-chats">
+      <Fold isOpen={isOpen} look="project-chats">
+        {() => <>
           {chats.slice(0, shown).map(c => <ChatRow key={c.id} chat={c} />)}
           {left > 0 && <button class="more" onClick={() => setShown(n => n + MORE)}>Show {Math.min(left, MORE)} more</button>}
-        </div>
-      )}
+        </>}
+      </Fold>
     </section>
   )
 }
@@ -73,6 +83,8 @@ export function List({ chats, isOnline }: { chats: Map<string, Chat> | undefined
     return () => clearInterval(timer)
   }, [])
 
+  const pins = usePins()
+  const pinned = pins.map(id => chats?.get(id)).filter(c => c !== undefined)
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   const isSearching = words.length > 0
   const projects = useMemo(() => toProjects([...(chats?.values() ?? [])].filter(c => {
@@ -94,15 +106,21 @@ export function List({ chats, isOnline }: { chats: Map<string, Chat> | undefined
     <>
       <header class="home-top">
         <h1>Projects</h1>
-        <a class="person" href="#/accounts" aria-label="Accounts and devices">
+        <a class="person" href="#/accounts" aria-label="Settings: accounts, notifications and devices">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.25" /><path d="M3.75 16.5c.8-3 3.2-4.5 6.25-4.5s5.45 1.5 6.25 4.5" /></svg>
         </a>
       </header>
-      {!isOnline && <p class="offline" role="status">Can't reach your PC. Trying again.</p>}
+      {!isOnline && <Offline />}
       <main class="scroll home">
-        {!chats && isOnline && <p class="hint late">Loading your chats</p>}
+        {!chats && isOnline && <Loading what="Loading your chats" />}
         {chats && chats.size === 0 && <p class="hint">No chats yet. Start Claude Code on your PC and the chat shows up here.</p>}
         {chats && chats.size > 0 && projects.length === 0 && <p class="hint">No chat matches “{query.trim()}”.</p>}
+        {!isSearching && pinned.length > 0 && (
+          <section class="project">
+            <h2 class="pinned"><Icon d={PIN} />Pinned</h2>
+            <div class="project-chats">{pinned.map(c => <ChatRow key={c.id} chat={c} about={c.folder} />)}</div>
+          </section>
+        )}
         {projects.map((p, i) => {
           // At first, the latest project is open, and any where something goes on.
           const isOpen = isSearching || (choices[p.key] ?? (i === 0 || p.state !== 'closed'))
@@ -113,10 +131,11 @@ export function List({ chats, isOnline }: { chats: Map<string, Chat> | undefined
         <label class="search">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13 13 4 4" /></svg>
           <input type="search" placeholder="Search" aria-label="Search chats by title or folder" autocomplete="off" enterkeyhint="search"
-            value={query} onInput={e => setQuery(e.currentTarget.value)} />
+            value={query} onInput={e => setQuery(e.currentTarget.value)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+          {query && <button class="clear" aria-label="Clear search" onClick={() => setQuery('')}><Icon d={CROSS} /></button>}
         </label>
-        <a class="person new" href="#/new" aria-label="New chat" onClick={() => startIn(undefined)}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+        <a class="person new-chat" href="#/new" aria-label="New chat" onClick={() => startIn(undefined)}>
+          <Icon d={PLUS} />
         </a>
       </div>
     </>

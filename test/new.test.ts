@@ -208,3 +208,18 @@ test('a chat stopped before Claude Code wrote anything can still be started', as
   const { body } = await call(`/api/chats/${chat}/messages`)
   assert.ok(body.items.some((i: any) => i.k === 'user' && i.text === 'Again'), JSON.stringify(body))
 })
+
+test('a chat can be renamed, from this page only, and keeps what was said', async () => {
+  const chat = (await index.refresh()).find(c => c.path === shop && c.state === 'closed')!
+  const before = (await call(`/api/chats/${chat.id}/messages`)).body.items
+  assert.equal((await call(`/api/chats/${chat.id}/rename`, { title: '  Better \n name ' })).status, 200)
+  assert.equal(index.get(chat.id)!.title, 'Better name')
+  assert.deepEqual((await call(`/api/chats/${chat.id}/messages`)).body.items, before)
+  for (const title of ['', '  ', 'x'.repeat(121), 5]) assert.equal((await call(`/api/chats/${chat.id}/rename`, { title })).status, 400)
+  assert.equal((await call(`/api/chats/${randomUUID()}/rename`, { title: 'x' })).status, 404)
+  const headers = { 'content-type': 'application/json', 'x-claude-phone': '1' }
+  const from = (more: object) => fetch(`${origin}/api/chats/${chat.id}/rename`, { method: 'POST', headers: { ...headers, ...more }, body: '{"title":"x"}' }).then(r => r.status)
+  assert.equal(await from({ origin }), 401)
+  assert.equal(await from({ cookie, origin: 'https://evil.example' }), 403)
+  assert.equal(index.get(chat.id)!.title, 'Better name')
+})

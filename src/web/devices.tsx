@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { Device } from '../shared/types'
 import { ApiError, loadDevices, removeDevice } from './api'
 import { whenText } from './rows'
+import { Loading, Sheet } from './ui'
 
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : "Can't reach your PC. Try again.")
 
 function Remove({ device, onDone, onClose }: { device: Device; onDone: () => void; onClose: () => void }) {
   const [isBusy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => dialog.current?.showModal(), [])
 
   const go = async () => {
     setBusy(true)
@@ -26,9 +25,9 @@ function Remove({ device, onDone, onClose }: { device: Device; onDone: () => voi
   }
 
   return (
-    <dialog class="sheet" ref={dialog} aria-labelledby="remove-title" onCancel={e => { e.preventDefault(); if (!isBusy) onClose() }}>
+    <Sheet titleId="remove-title" isStuck={isBusy} onClose={onClose}>
       <header><h2 id="remove-title">{device.isCurrent ? 'Remove this device?' : `Remove ${device.name}?`}</h2></header>
-      <div class="ask">
+      <div class="sheet-body">
         <p>{device.isCurrent
           ? 'You are signed out here right away, and your unsent drafts are deleted. To come back you need a new code from your PC.'
           : 'It is signed out right away. It can’t see your chats or run anything until you pair it again.'}</p>
@@ -38,7 +37,7 @@ function Remove({ device, onDone, onClose }: { device: Device; onDone: () => voi
         <button class="button danger" disabled={isBusy} onClick={() => void go()}>{isBusy ? 'Removing' : 'Remove'}</button>
         <button class="button" disabled={isBusy} onClick={onClose}>Keep it</button>
       </footer>
-    </dialog>
+    </Sheet>
   )
 }
 
@@ -64,8 +63,8 @@ export function Devices({ isOnline, onUnpaired }: { isOnline: boolean; onUnpaire
     <section>
       <h2>Paired devices</h2>
       <p class="sub">These can read your chats and run commands on your PC. Remove any you don't use. To add one, press P in the Claude Phone window on your PC.</p>
-      {!devices && !error && <p class="sub late">Loading devices</p>}
-      <ul>
+      {!devices && !error && <Loading what="Loading devices" />}
+      <ul class="group">
         {devices?.map(d => (
           <li key={d.id}>
             <div>
@@ -73,7 +72,7 @@ export function Devices({ isOnline, onUnpaired }: { isOnline: boolean; onUnpaire
               {d.isCurrent && <p class="needs">This device</p>}
               <p class="sub">{about(d)}</p>
             </div>
-            <button class="button" disabled={!isOnline} aria-label={`Remove ${d.isCurrent ? 'this device' : d.name}`} onClick={() => setRemoving(d)}>Remove</button>
+            <button class="button small" disabled={!isOnline} aria-label={`Remove ${d.isCurrent ? 'this device' : d.name}`} onClick={() => setRemoving(d)}>Remove</button>
           </li>
         ))}
       </ul>

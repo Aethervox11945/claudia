@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { ChatState } from '../shared/types'
 import { ApiError, takeOver } from './api'
+import { Sheet } from './ui'
 
 const WARNING = {
   working: 'Claude is in the middle of a task. This stops it now, and may leave changes half done.',
@@ -12,10 +13,8 @@ export function TakeOver({ chat, state, isQuestion, onDone, onClose }: { chat: s
   const [isReady, setReady] = useState(false)
   const [isBusy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const dialog = useRef<HTMLDialogElement>(null)
   const warning = state === 'open' ? undefined : state === 'waiting' && isQuestion ? QUESTION : WARNING[state]
 
-  useEffect(() => dialog.current?.showModal(), [])
   // The words may have just changed under the thumb.
   useEffect(() => {
     setReady(false)
@@ -36,9 +35,9 @@ export function TakeOver({ chat, state, isQuestion, onDone, onClose }: { chat: s
   }
 
   return (
-    <dialog class="sheet" ref={dialog} aria-labelledby="take-title" onCancel={e => { e.preventDefault(); if (!isBusy) onClose() }}>
+    <Sheet titleId="take-title" isStuck={isBusy} onClose={onClose}>
       <header><h2 id="take-title">{warning ? 'Stop the task on your PC?' : 'Continue here instead?'}</h2></header>
-      <div class="ask">
+      <div class="sheet-body">
         {warning && <p class="warning">{warning}</p>}
         <p>This closes the chat's session on your PC, so only one place writes to it. The chat and its history stay.</p>
         <p class="sub">Anything the session still runs in the background, such as a dev server, stops too.</p>
@@ -50,6 +49,6 @@ export function TakeOver({ chat, state, isQuestion, onDone, onClose }: { chat: s
         </button>
         <button class="button" disabled={isBusy} onClick={onClose}>Leave it open</button>
       </footer>
-    </dialog>
+    </Sheet>
   )
 }

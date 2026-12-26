@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { Ask, Choice } from '../shared/types'
 import { answerAsk, ApiError } from './api'
 import { ApprovalSheet, useApproval } from './approvals'
@@ -6,6 +6,8 @@ import { Diff } from './chat'
 import { Choices, newDraft } from './choices'
 import { Code } from './copy'
 import { Markdown } from './markdown'
+import { buzz } from './native'
+import { Chevron, Sheet } from './ui'
 
 export function AskSheet({ chat, folder, ask, left }: { chat: string; folder: string; ask: Ask; left: number }) {
   const [isShown, setShown] = useState(true)
@@ -18,15 +20,16 @@ export function AskSheet({ chat, folder, ask, left }: { chat: string; folder: st
   const [isChoosing, setChoosing] = useState(false)
   const mode = useApproval()
   const [draft, setDraft] = useState(() => newDraft(ask.kind === 'question' ? ask.questions : []))
-  const dialog = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
     if (!isShown) return
-    dialog.current?.showModal()
     setReady(false)
     const timer = setTimeout(() => setReady(true), 500)
     return () => clearTimeout(timer)
   }, [isShown])
+
+  // It came up by itself, so it makes itself felt.
+  useEffect(() => buzz('alert'), [])
 
   const answer = async (choice: Choice, answers?: Record<string, string>) => {
     if (!isReady || busy) return
@@ -49,19 +52,19 @@ export function AskSheet({ chat, folder, ask, left }: { chat: string; folder: st
   )
   const hide = (
     <button class="hide" aria-label="Hide for now, to read the chat" onClick={() => setShown(false)}>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
+      <Chevron />
     </button>
   )
   if (ask.kind === 'question') return (
-    <dialog class="sheet" ref={dialog} aria-labelledby="ask-title" onCancel={e => { e.preventDefault(); setShown(false) }}>
+    <Sheet titleId="ask-title" onClose={() => setShown(false)}>
       <Choices questions={ask.questions} draft={draft} onDraft={setDraft} isLocked={!isReady} isBusy={busy !== undefined} error={error} titleId="ask-title"
         about={left > 0 ? `${left} more after this` : undefined} corner={hide} onSend={answers => void answer('allow', answers)} onSkip={() => void answer('deny')} />
-    </dialog>
+    </Sheet>
   )
   const title = ask.kind === 'tool' ? ask.title : 'Go ahead with this plan?'
 
   return (
-    <dialog class="sheet" ref={dialog} aria-labelledby="ask-title" onCancel={e => { e.preventDefault(); setShown(false) }}>
+    <Sheet titleId="ask-title" onClose={() => setShown(false)}>
       <header>
         <div>
           <h2 id="ask-title">{title}</h2>
@@ -69,7 +72,7 @@ export function AskSheet({ chat, folder, ask, left }: { chat: string; folder: st
         </div>
         {hide}
       </header>
-      <div class="ask" tabIndex={0}>
+      <div class="sheet-body" tabIndex={0}>
         {ask.kind === 'tool' && <>
           <Code text={ask.detail} />
           {ask.diff && ask.diff.length > 0 && <Diff lines={ask.diff} />}
@@ -97,6 +100,6 @@ export function AskSheet({ chat, folder, ask, left }: { chat: string; folder: st
         )}
       </footer>
       {isChoosing && mode && <ApprovalSheet mode={mode} onClose={() => setChoosing(false)} />}
-    </dialog>
+    </Sheet>
   )
 }

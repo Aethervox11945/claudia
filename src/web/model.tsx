@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { Effort, Model, Settings } from '../shared/types'
 import { ApiError, loadModels } from './api'
+import { Loading, Option, Sheet } from './ui'
 
 // What was chosen here for the next message. Empty is "as before".
 export type Pick = { model?: string; name?: string; effort?: Effort }
@@ -24,15 +25,11 @@ export function ModelSheet({ now, pick, onPick, onClose }: { now: Settings | und
   const [error, setError] = useState('')
   const [model, setModel] = useState(pick.model)
   const [effort, setEffort] = useState(pick.effort ?? now?.effort)
-  const dialog = useRef<HTMLDialogElement>(null)
   const load = () => {
     setError('')
     loadModels().then(setModels, e => setError(e instanceof ApiError ? e.message : "Can't reach your PC."))
   }
-  useEffect(() => {
-    dialog.current?.showModal()
-    load()
-  }, [])
+  useEffect(load, [])
 
   const current = models?.find(m => m.id !== undefined && m.id === now?.model)
   const chosen = model === undefined ? current : models?.find(m => m.value === model)
@@ -47,28 +44,17 @@ export function ModelSheet({ now, pick, onPick, onClose }: { now: Settings | und
   }
 
   return (
-    <dialog class="sheet" ref={dialog} aria-labelledby="model-title" onCancel={e => { e.preventDefault(); onClose() }}>
+    <Sheet titleId="model-title" onClose={onClose}>
       <header><div><h2 id="model-title">Model and effort</h2><p class="sub">For this chat, from your next message on</p></div></header>
-      <div class="ask">
-        {!models && !error && <p class="sub late">Loading models</p>}
+      <div class="sheet-body">
+        {!models && !error && <Loading what="Loading models" />}
         {error && <><p class="error">{error}</p><button class="button" onClick={load}>Try again</button></>}
         {models && (
           <>
-            <fieldset>
-              <legend>Model</legend>
-              {!current && (
-                <label class="option">
-                  <input type="radio" name="model" checked={model === undefined} onChange={() => setModel(undefined)} />
-                  <span>{now?.model ? modelName(now.model) : 'Your default model'}<span class="sub">{now?.model ? 'Used in this chat so far' : 'As set in Claude Code on your PC'}</span></span>
-                </label>
-              )}
-              {models.map(m => (
-                <label class="option" key={m.value}>
-                  <input type="radio" name="model" checked={m === chosen} onChange={() => setModel(m.value)} />
-                  <span>{m.name}<span class="sub">{m.about}</span></span>
-                </label>
-              ))}
-            </fieldset>
+            <div class="choices" role="group" aria-label="Model">
+              {!current && <Option name={now?.model ? modelName(now.model) : 'Your default model'} about={now?.model ? 'Used in this chat so far' : 'As set in Claude Code on your PC'} isPicked={model === undefined} onPick={() => setModel(undefined)} />}
+              {models.map(m => <Option key={m.value} name={m.name} about={m.about} isPicked={m === chosen} onPick={() => setModel(m.value)} />)}
+            </div>
             {efforts.length > 0 && (
               <fieldset>
                 <legend>Effort</legend>
@@ -86,6 +72,6 @@ export function ModelSheet({ now, pick, onPick, onClose }: { now: Settings | und
       <footer>
         <div class="pair-of"><button class="button" onClick={onClose}>Cancel</button><button class="button main" disabled={!models} onClick={done}>Done</button></div>
       </footer>
-    </dialog>
+    </Sheet>
   )
 }

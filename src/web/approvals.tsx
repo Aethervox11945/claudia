@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { Approval } from '../shared/types'
 import { ApiError, loadApproval, saveApproval } from './api'
+import { Option, Sheet } from './ui'
 
 const WORDS: Record<Approval, { short: string; name: string; about: string }> = {
   ask: { short: 'Ask', name: 'Ask me first', about: 'Before every edit and command' },
@@ -42,7 +43,7 @@ export function ApprovalButton({ isOnline }: { isOnline: boolean }) {
   if (!mode) return null
   return (
     <>
-      <button class={`mode ${mode}`} disabled={!isOnline} aria-label={`Approvals: ${WORDS[mode].name}`} onClick={() => setOpen(true)}>
+      <button class={mode === 'auto' ? 'tool is-auto' : 'tool'} disabled={!isOnline} aria-label={`Approvals: ${WORDS[mode].name}`} onClick={() => setOpen(true)}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.75 4 5v4.5c0 3.7 2.5 6.5 6 7.75 3.5-1.25 6-4.05 6-7.75V5l-6-2.25Z" />{mode !== 'ask' && <path d="m7.25 9.9 2 2 3.5-3.8" />}</svg>
         <span>{WORDS[mode].short}</span>
       </button>
@@ -54,8 +55,6 @@ export function ApprovalButton({ isOnline }: { isOnline: boolean }) {
 export function ApprovalSheet({ mode, onClose }: { mode: Approval; onClose: () => void }) {
   const [busy, setBusy] = useState<Approval>()
   const [error, setError] = useState('')
-  const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => dialog.current?.showModal(), [])
 
   const choose = async (next: Approval) => {
     if (next === mode) return onClose()
@@ -73,19 +72,16 @@ export function ApprovalSheet({ mode, onClose }: { mode: Approval; onClose: () =
   const shown = busy ?? mode
 
   return (
-    <dialog class="sheet" ref={dialog} aria-labelledby="approval-title" onCancel={e => { e.preventDefault(); onClose() }}>
+    <Sheet titleId="approval-title" onClose={onClose}>
       <header><div><h2 id="approval-title">When should Claude ask?</h2><p class="sub">For every chat you use from your phone, from the next action on</p></div></header>
-      <div class="ask">
+      <div class="sheet-body">
         <div class="choices" role="group" aria-labelledby="approval-title">
           {MODES.map(m => (
-            <button key={m} class="choice" aria-pressed={m === shown} disabled={busy !== undefined} onClick={() => void choose(m)}>
-              <span class="key" aria-hidden="true">{m === shown && <svg viewBox="0 0 20 20"><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>}</span>
-              <span class="choice-text">{WORDS[m].name}<span class="sub">{WORDS[m].about}</span></span>
-            </button>
+            <Option key={m} name={WORDS[m].name} about={WORDS[m].about} isPicked={m === shown} isOff={busy !== undefined} onPick={() => void choose(m)} />
           ))}
         </div>
       </div>
       <footer><p class="error" aria-live="polite">{error}</p><button class="button" onClick={onClose}>Close</button></footer>
-    </dialog>
+    </Sheet>
   )
 }

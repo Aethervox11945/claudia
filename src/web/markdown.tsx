@@ -44,7 +44,7 @@ function block(token: Token): ComponentChildren {
       return <Tag>{inline(token.tokens)}</Tag>
     }
     case 'paragraph': return <p>{inline(token.tokens)}</p>
-    case 'code': return <Code text={token.text} />
+    case 'code': return <Code text={token.text} language={/^[\w+#.-]{1,20}/.exec(token.lang ?? '')?.[0]} />
     case 'blockquote': return <blockquote>{token.tokens?.map(block)}</blockquote>
     case 'list': {
       const list = token as Tokens.List

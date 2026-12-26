@@ -2,7 +2,7 @@ import { statSync } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
-import { getSessionInfo, listSessions } from '@anthropic-ai/claude-agent-sdk'
+import { getSessionInfo, listSessions, renameSession } from '@anthropic-ai/claude-agent-sdk'
 import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk'
 
 import type { Chat, ChatState, Folder } from '../shared/types'
@@ -87,6 +87,15 @@ export class ChatIndex {
 
   get(id: string) {
     return this.chats.get(id)
+  }
+
+  // The way Claude Code does it itself: a line at the end of the transcript.
+  async rename(id: string, title: string) {
+    if (this.pathOf(id) === undefined) return false
+    await renameSession(id, title)
+    await this.refresh()
+
+    return true
   }
 
   // Where a new chat may start, latest used first.

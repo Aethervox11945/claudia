@@ -1,14 +1,13 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Question } from '../shared/types'
+import { Icon, PEN, TICK } from './ui'
 
 // What was chosen so far. Kept outside, so hiding the sheet loses nothing.
 export type Draft = { step: number; picked: string[][]; own: string[] }
 export const newDraft = (questions: Question[]): Draft => ({ step: 0, picked: questions.map(() => []), own: questions.map(() => '') })
 
 const answerTo = (draft: Draft, i: number) => [...draft.picked[i]!, draft.own[i]!.trim()].filter(Boolean).join(', ')
-
-const Check = () => <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg>
 
 // One question at a time. Where one choice is the answer, tapping it is enough.
 export function Choices({ questions, draft, onDraft, isLocked, isBusy, error, titleId, about, corner, onSend, onSkip }: {
@@ -71,19 +70,19 @@ export function Choices({ questions, draft, onDraft, isLocked, isBusy, error, ti
         </div>
         {corner}
       </header>
-      <div class="ask" ref={list}>
-        <div class="choices" role="group" aria-label={q.question}>
+      <div class="sheet-body" ref={list}>
+        <div class="choices next" key={step} role="group" aria-label={q.question}>
           {q.options.map((o, i) => {
             const isPicked = picked.includes(o.label)
             return (
               <button key={o.label} class="choice" aria-pressed={isPicked} disabled={isLocked || isBusy} onClick={() => tap(o.label)}>
-                <span class={q.multi ? 'key box' : 'key'} aria-hidden="true">{isPicked ? <Check /> : q.multi ? '' : i + 1}</span>
+                <span class={q.multi ? 'key box' : 'key'} aria-hidden="true">{isPicked ? <Icon d={TICK} /> : q.multi ? '' : i + 1}</span>
                 <span class="choice-text">{o.label}{o.description && <span class="sub">{o.description}</span>}</span>
               </button>
             )
           })}
           <label class="choice write">
-            <span class="key" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 16l.8-3.2L13.3 4.3a1.4 1.4 0 0 1 2 0l.4.4a1.4 1.4 0 0 1 0 2L7.2 15.2 4 16Z" /></svg></span>
+            <span class="key" aria-hidden="true"><Icon d={PEN} /></span>
             <input placeholder="Something else" aria-label={`Your own answer to: ${q.question}`} value={own} disabled={isBusy} enterkeyhint={isLast ? 'send' : 'next'}
               onInput={e => onDraft(change(q.multi || !e.currentTarget.value.trim() ? picked : [], e.currentTarget.value))}
               onKeyDown={e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (hasAnswer && !isOff) go(draft) } }} />

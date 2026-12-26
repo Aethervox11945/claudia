@@ -7,6 +7,8 @@ import type { Attached } from './attach'
 import { newId } from './ids'
 import { describe, ModelSheet } from './model'
 import type { Pick } from './model'
+import { buzz } from './native'
+import { Chevron, Icon, PLUS } from './ui'
 
 // Drafts and sent messages outlive a reload, per chat.
 export type Message = { id: string; text: string; files?: Attached[]; pick?: Pick }
@@ -39,6 +41,11 @@ export function moveSent(from: string, to: string, message: Message) {
   write(to, { draft: '', sent: [message] })
 }
 
+// Puts words into the message box of a chat, where there is one.
+const boxes = new Map<string, (text: string) => void>()
+export const canFill = (chat: string) => boxes.has(chat)
+export const fill = (chat: string, text: string) => boxes.get(chat)?.(text)
+
 export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false, hint = 'Reply to Claude', deliver = m => sendMessage(chat, m) }: {
   chat: string
   run: RunView | null
@@ -67,6 +74,15 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
     setText(value)
     write(chat, { ...read(chat), draft: value })
   }
+
+  useEffect(() => {
+    boxes.set(chat, words => {
+      const { draft } = read(chat)
+      edit([draft.trimEnd(), words].filter(Boolean).join('\n\n'))
+      box.current?.focus()
+    })
+    return () => void boxes.delete(chat)
+  }, [])
 
   useLayoutEffect(() => {
     const el = box.current!
@@ -129,6 +145,7 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
       onSent(message)
     } catch (e) {
       write(chat, { ...read(chat), draft: text, sent: read(chat).sent.filter(m => m.id !== message.id) })
+      buzz('alert')
       setError(e instanceof ApiError ? e.message : "Not sent: can't reach your PC. Send it again when you're back online.")
     } finally {
       setSending(false)
@@ -164,17 +181,17 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
         <textarea ref={box} rows={1} placeholder={isRunning ? 'Add a message for after this' : hint} aria-label="Message"
           value={text} readOnly={isSending} onInput={e => { edit(e.currentTarget.value); setError('') }} onKeyDown={onKey} onPaste={onPaste} />
         <div class="compose-tools">
-        <button class="add" aria-label="Attach photos or files" disabled={isSending || !isOnline} onClick={() => picker.current?.click()}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg></button>
-        <button class="model" disabled={isRunning || isSending || !isOnline} aria-label={`Model and effort: ${describe(now, pick)}`} onClick={() => setPicking(true)}>
-          <span>{describe(now, pick).replace(/ effort$/, '')}</span><svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
-        </button>
-        <ApprovalButton isOnline={isOnline} />
-        {(!isEmpty || !isRunning) && (
-          <button class="send" aria-label="Send" onClick={send} disabled={!canSend}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5" /></svg>
+          <button class="attach" aria-label="Attach photos or files" disabled={isSending || !isOnline} onClick={() => picker.current?.click()}><Icon d={PLUS} /></button>
+          <button class="tool model" disabled={isRunning || isSending || !isOnline} aria-label={`Model and effort: ${describe(now, pick)}`} onClick={() => setPicking(true)}>
+            <span>{describe(now, pick).replace(/ effort$/, '')}</span><Chevron />
           </button>
-        )}
-        {isRunning && <button class="stop" onClick={stop} disabled={run.state === 'stopping'}>Stop</button>}
+          <ApprovalButton isOnline={isOnline} />
+          {(!isEmpty || !isRunning) && (
+            <button class="send" aria-label="Send" onClick={send} disabled={!canSend}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5" /></svg>
+            </button>
+          )}
+          {isRunning && <button class="stop" onClick={stop} disabled={run.state === 'stopping'}>Stop</button>}
         </div>
       </div>
       {isPicking && <ModelSheet now={now} pick={pick} onPick={choose} onClose={() => setPicking(false)} />}
