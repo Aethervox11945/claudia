@@ -318,6 +318,8 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
   }, [state])
   const shownIds = useMemo(() => new Set(data?.items.map(i => ('id' in i ? i.id : undefined))), [data])
   const isRunning = run !== null && run.state !== 'failed'
+  // The sheet shows it already.
+  const isAsking = run?.asks.some(a => a.kind === 'question') === true
   // What the transcript shows already takes the place of these.
   const partials = run?.partials.filter(p => p.text.trim() !== '' && !(p.id && shownIds.has(p.id))) ?? []
   const messages = run?.messages.filter(m => !shownIds.has(m.id)) ?? []
@@ -350,7 +352,7 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
           <div class="rows" ref={content}>
             {older === 'failed' && <button class="quiet" onClick={() => void loadOlder(true)}>Couldn't load older messages. Try again</button>}
             {data.more && older !== 'failed' && <p class="note">Loading older messages</p>}
-            {rows.map(row => <RowView key={row.key} chat={id} row={row} openId={canAnswer ? openId : undefined} onSent={onSent} />)}
+            {rows.filter(row => !(isAsking && row.k === 'question' && !row.call.result)).map(row => <RowView key={row.key} chat={id} row={row} openId={canAnswer ? openId : undefined} onSent={onSent} />)}
             {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine">{m.text}<Files names={m.files} /></div>)}
             {partials.map(p => <Markdown key={p.key} text={p.text} />)}
             {isRunning && <p class="sub"><span class="pulse" aria-hidden="true" />{run.state === 'stopping' ? 'Stopping' : run.state === 'waiting' ? 'Waiting for your answer' : 'Working'}</p>}

@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks'
 import type { Question } from '../shared/types'
 import { ApiError, sendMessage } from './api'
+import { Choices, newDraft } from './choices'
 import { newId } from './ids'
 import { readAnswer } from './rows'
 import type { Call } from './rows'
-import { Questions } from './sheet'
 
 function Asked({ q, answer }: { q: Question; answer?: string }) {
   const { picked, own } = answer === undefined ? { picked: [], own: '' } : readAnswer(q, answer)
@@ -31,14 +31,14 @@ function Asked({ q, answer }: { q: Question; answer?: string }) {
 // answered: the answer goes as a message.
 export function QuestionRow({ chat, call, canAnswer, onSent }: { chat: string; call: Call; canAnswer: boolean; onSent: () => void }) {
   const questions = call.tool.questions ?? []
-  const [answers, setAnswers] = useState<Record<string, string>>()
+  const [draft, setDraft] = useState(() => newDraft(questions))
   const [isBusy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // The same answer keeps its id, so a second try can't deliver it twice.
   const [attempt] = useState<{ id: string; text: string }>(() => ({ id: '', text: '' }))
 
-  const send = async () => {
-    if (!answers || isBusy) return
+  const send = async (answers: Record<string, string>) => {
+    if (isBusy) return
     const text = questions.map(q => `${q.question}\n${answers[q.question]}`).join('\n\n')
     if (attempt.text !== text) Object.assign(attempt, { id: newId(), text })
     setBusy(true)
@@ -54,10 +54,8 @@ export function QuestionRow({ chat, call, canAnswer, onSent }: { chat: string; c
   }
 
   if (canAnswer) return (
-    <div class="asked">
-      <Questions name={call.tool.id} questions={questions} onChange={setAnswers} />
-      <p class="error" aria-live="polite">{error}</p>
-      <button class="button main" disabled={!answers || isBusy} onClick={() => void send()}>{isBusy ? 'Sending' : 'Send answer'}</button>
+    <div class="asked open">
+      <Choices questions={questions} draft={draft} onDraft={setDraft} isLocked={false} isBusy={isBusy} error={error} onSend={answers => void send(answers)} />
     </div>
   )
 
