@@ -62,7 +62,7 @@ export function Devices({ isOnline, onUnpaired }: { isOnline: boolean; onUnpaire
   return (
     <section>
       <h2>Paired devices</h2>
-      <p class="sub">These can read your chats and run commands on your PC. Remove any you don't use. To add one, press P in the Claude Phone window on your PC.</p>
+      <p class="sub">These can read your chats and run commands on your PC. Remove any you don't use. To add one, press P in the Claudia window on your PC.</p>
       {!devices && !error && <Loading what="Loading devices" />}
       <ul class="group">
         {devices?.map(d => (

@@ -7,6 +7,7 @@ import { ChatIndex, configDir } from './chats'
 import { Accounts } from './accounts'
 import { createHelper } from './http'
 import { Live } from './live'
+import { moveOldData } from './move'
 import { Notifier } from './notify'
 import { Push } from './push'
 import { Runs } from './runs'
@@ -23,13 +24,14 @@ function fail(text: string): never {
 if (!Number.isInteger(port) || port < 1 || port > 65535) fail('--port must be a number from 1 to 65535.')
 if (values.url && !(URL.canParse(values.url) && new URL(values.url).protocol === 'https:')) fail('--url must be an address that starts with https://')
 
-const auth = new Auth(join(configDir(), 'claude-phone', 'devices.json'))
-const index = new ChatIndex(new Started(join(configDir(), 'claude-phone', 'started.json'), appFolders))
+await moveOldData(configDir(), port)
+const auth = new Auth(join(configDir(), 'claudia', 'devices.json'))
+const index = new ChatIndex(new Started(join(configDir(), 'claudia', 'started.json'), appFolders))
 const runs = new Runs(index)
 void runs.uploads.tidy()
 const live = new Live(index, runs)
 const webDir = join(dirname(fileURLToPath(import.meta.url)), 'web')
-const push = new Push(join(configDir(), 'claude-phone', 'push.json'))
+const push = new Push(join(configDir(), 'claudia', 'push.json'))
 const notifier = new Notifier(auth, push, index, live, runs)
 // With --url something else brings the phone here; with --local nothing does.
 const tailnet = values.url || values.local ? undefined : new Tailnet(port, {
@@ -111,7 +113,7 @@ setInterval(() => {
 }, 30_000).unref()
 
 server.on('error', (e: NodeJS.ErrnoException) => {
-  process.stderr.write(e.code === 'EADDRINUSE' ? `\n  Claude Phone is already running in another window (port ${port} is taken).\n` : `\n  ${e.message}\n`)
+  process.stderr.write(e.code === 'EADDRINUSE' ? `\n  Claudia is already running in another window (port ${port} is taken).\n` : `\n  ${e.message}\n`)
   process.exit(1)
 })
 // This PC only. Tailscale Serve brings the phone's requests here.

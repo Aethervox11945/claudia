@@ -1,7 +1,7 @@
 @echo off
-rem Restarts Claude Phone once all running answers are finished.
+rem Restarts Claudia once all running answers are finished.
 setlocal
-title Claude Phone
+title Claudia
 cd /d "%~dp0"
 node restart.mjs
 if not errorlevel 1 exit /b 0

@@ -40,18 +40,18 @@ function oldChat(cwd: string) {
 
 let api: Awaited<ReturnType<typeof startMockApi>>
 let isSignedIn = true
-const auth = new Auth(join(config, 'claude-phone', 'devices.json'))
+const auth = new Auth(join(config, 'claudia', 'devices.json'))
 const index = new ChatIndex()
 const runs = new Runs(index, () => isolatedEnv(config, api.url), () => isSignedIn)
 const live = new Live(index, runs)
-const push = new Push(join(config, 'claude-phone', 'push.json'))
+const push = new Push(join(config, 'claudia', 'push.json'))
 const notifier = new Notifier(auth, push, index, live, runs)
 let server: Server
 let origin = ''
 let cookie = ''
 const call = async (path: string, body?: object) => {
   const res = await fetch(origin + path, {
-    headers: { cookie, origin, 'x-claude-phone': '1', 'content-type': 'application/json' },
+    headers: { cookie, origin, 'x-claudia': '1', 'content-type': 'application/json' },
     ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
   })
   return { status: res.status, headers: res.headers, body: (await res.json()) as any }
@@ -116,8 +116,8 @@ test('how much is asked is changed only from this page, and to what exists', asy
   assert.deepEqual((await call('/api/approval')).body, { mode: 'ask' })
   assert.equal((await call('/api/approval', { mode: 'bypassPermissions' })).status, 400)
   const from = (headers: Record<string, string>) => fetch(`${origin}/api/approval`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{"mode":"auto"}' }).then(r => r.status)
-  assert.equal(await from({ origin, 'x-claude-phone': '1' }), 401)
-  assert.equal(await from({ cookie, origin: 'https://evil.example', 'x-claude-phone': '1' }), 403)
+  assert.equal(await from({ origin, 'x-claudia': '1' }), 401)
+  assert.equal(await from({ cookie, origin: 'https://evil.example', 'x-claudia': '1' }), 403)
   assert.equal(await from({ cookie, origin }), 403)
   assert.deepEqual((await call('/api/approval')).body, { mode: 'ask' })
 })
@@ -189,7 +189,7 @@ test('no other folder can be chosen, and a refusal leaves nothing behind', async
   assert.equal(runs.fresh.size, 0)
   assert.equal(files(), before)
   // Nor without pairing, or from another site.
-  const headers = { origin, 'x-claude-phone': '1', 'content-type': 'application/json' }
+  const headers = { origin, 'x-claudia': '1', 'content-type': 'application/json' }
   assert.equal((await fetch(`${origin}/api/folders`)).status, 401)
   assert.equal((await fetch(`${origin}/api/chats`, { method: 'POST', headers, body: '{}' })).status, 401)
   assert.equal((await fetch(`${origin}/api/chats`, { method: 'POST', headers: { ...headers, cookie, origin: 'https://evil.example' }, body: '{}' })).status, 403)
@@ -217,7 +217,7 @@ test('a chat can be renamed, from this page only, and keeps what was said', asyn
   assert.deepEqual((await call(`/api/chats/${chat.id}/messages`)).body.items, before)
   for (const title of ['', '  ', 'x'.repeat(121), 5]) assert.equal((await call(`/api/chats/${chat.id}/rename`, { title })).status, 400)
   assert.equal((await call(`/api/chats/${randomUUID()}/rename`, { title: 'x' })).status, 404)
-  const headers = { 'content-type': 'application/json', 'x-claude-phone': '1' }
+  const headers = { 'content-type': 'application/json', 'x-claudia': '1' }
   const from = (more: object) => fetch(`${origin}/api/chats/${chat.id}/rename`, { method: 'POST', headers: { ...headers, ...more }, body: '{"title":"x"}' }).then(r => r.status)
   assert.equal(await from({ origin }), 401)
   assert.equal(await from({ cookie, origin: 'https://evil.example' }), 403)

@@ -22,7 +22,7 @@ process.env.CLAUDE_CONFIG_DIR = config
 const ID = '11111111-1111-4111-8111-111111111111'
 const project = join(config, 'projects', 'C--work')
 const chatFile = join(project, `${ID}.jsonl`)
-const deviceFile = join(config, 'claude-phone', 'devices.json')
+const deviceFile = join(config, 'claudia', 'devices.json')
 
 const PUBLIC = 'https://my-pc.example.ts.net'
 let port: number
@@ -31,7 +31,7 @@ const auth = new Auth(deviceFile)
 const index = new ChatIndex()
 const runs = new Runs(index)
 const live = new Live(index, runs)
-const push = new Push(join(config, 'claude-phone', 'push.json'))
+const push = new Push(join(config, 'claudia', 'push.json'))
 const notifier = new Notifier(auth, push, index, live, runs)
 const accounts = new Accounts(async () => undefined)
 
@@ -45,7 +45,7 @@ const ask = (method: string, path: string, headers: Record<string, string> = {},
     req.on('error', fail)
     req.end(body)
   })
-const post = (origin = `http://localhost:${port}`) => ({ origin, 'x-claude-phone': '1', 'content-type': 'application/json' })
+const post = (origin = `http://localhost:${port}`) => ({ origin, 'x-claudia': '1', 'content-type': 'application/json' })
 const pair = (code: string, headers: Record<string, string> = post()) => ask('POST', '/api/pair', headers, JSON.stringify({ code, name: 'Test' }))
 
 before(async () => {
@@ -73,7 +73,7 @@ async function paired(headers?: Record<string, string>) {
 test('nothing about chats is given without pairing', async () => {
   for (const path of ['/api/devices', '/api/events', `/api/chats/${ID}/messages`, `/api/chats/${ID}/line?at=0`, `/api/chats/${ID}/image?at=0&i=0`, '/api/nope'])
     assert.equal((await ask('GET', path)).status, 401, path)
-  assert.equal((await ask('GET', '/api/devices', { cookie: 'claude_phone=wrong' })).status, 401)
+  assert.equal((await ask('GET', '/api/devices', { cookie: 'claudia=wrong' })).status, 401)
   assert.equal((await ask('GET', '/')).status, 200)
 })
 
@@ -207,7 +207,7 @@ test('removing another device leaves this one, and removing this one clears its 
   assert.equal((await remove(otherId)).headers['set-cookie'], undefined)
   assert.equal((await ask('GET', '/api/devices', { cookie: other })).status, 401)
   assert.equal((await remove(otherId)).status, 404)
-  assert.match((await remove(devices.find(d => d.isCurrent).id)).headers['set-cookie'][0], /^claude_phone=;.*Max-Age=0/)
+  assert.match((await remove(devices.find(d => d.isCurrent).id)).headers['set-cookie'][0], /^claudia=;.*Max-Age=0/)
   assert.equal((await ask('GET', '/api/devices', { cookie: mine })).status, 401)
   // Removals last over a restart.
   assert.equal(new Auth(deviceFile).list().some(d => d.id === otherId), false)
@@ -253,4 +253,15 @@ test('accounts need a paired device and this very page', async () => {
   assert.equal((await ask('POST', path, { cookie, ...post('https://evil.example') }, '{}')).status, 403)
   assert.equal((await ask('GET', path, { cookie })).status, 404)
   assert.equal((await ask('POST', path, { cookie, ...post() }, '{"id":"../x"}')).status, 409)
+})
+
+test('a phone paired under the old name stays paired, and gets the new cookie', async () => {
+  const key = (await paired()).split(';')[0]!.split('=')[1]!
+  const first = await ask('GET', '/api/devices', { cookie: `claude_phone=${key}` })
+  assert.equal(first.status, 200)
+  const set = first.headers['set-cookie'] as unknown as string[]
+  assert.ok(set[0]!.startsWith(`claudia=${key}; Path=/; HttpOnly; SameSite=Strict`))
+  assert.match(set[1]!, /^claude_phone=;.*Max-Age=0/)
+  assert.equal((await ask('GET', '/api/devices', { cookie: `claudia=${key}` })).headers['set-cookie'], undefined)
+  assert.equal((await ask('GET', '/api/devices', { cookie: 'claude_phone=wrong' })).status, 401)
 })

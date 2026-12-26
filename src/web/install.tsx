@@ -68,7 +68,7 @@ function Steps({ onClose }: { onClose: () => void }) {
       </div></header>
       <div class="sheet-body">
         <ol class="steps">{steps.map(([d, text]) => <li><span class="choice-icon"><Icon d={d} /></span>{text}</li>)}</ol>
-        {!inside && <p class="sub">{isApple() ? 'The new app may ask for a pairing code once. Press P in the Claude Phone window on your PC to get it.' : `No such entry? Copy the address and open it in ${browser}.`}</p>}
+        {!inside && <p class="sub">{isApple() ? 'The new app may ask for a pairing code once. Press P in the Claudia window on your PC to get it.' : `No such entry? Copy the address and open it in ${browser}.`}</p>}
       </div>
       <footer>
         <p role="status" class="sub">{said}</p>
@@ -119,7 +119,7 @@ export function InstallCard() {
   return (
     <section class="install" aria-label="Install the app">
       <img src="/icon-192.png?v=2" alt="" width="48" height="48" />
-      <p>Install Claude Phone<span class="sub">Full screen, own icon</span></p>
+      <p>Install Claudia<span class="sub">Full screen, own icon</span></p>
       <button class="button small" onClick={add}>Install</button>
       <button class="drop" aria-label="Not now. You can still do this in Settings" onClick={later}><Icon d={CROSS} /></button>
       {guide}

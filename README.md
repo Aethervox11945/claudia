@@ -1,4 +1,4 @@
-# Claude Phone
+# Claudia
 
 See and continue all your PC's Claude Code chats from your phone. The work always runs on your PC, and the phone needs no Claude login.
 
@@ -41,14 +41,14 @@ To restart, for example after an update, run `restart.cmd`. It also works from a
 
 ## Security
 
-Anyone with a paired phone can run commands on your PC, so keep it locked. If you lose it, remove it under **Paired devices** from another paired device. With no other device, quit Claude Phone, delete `devices.json` (see below) and pair again.
+Anyone with a paired phone can run commands on your PC, so keep it locked. If you lose it, remove it under **Paired devices** from another paired device. With no other device, quit Claudia, delete `devices.json` (see below) and pair again.
 
 - The helper listens on this PC only. Tailscale brings your phone to it over HTTPS, and requests from the public internet are refused.
 - A pairing code works once, for 10 minutes, and stops after 5 wrong tries. Only a hash of each device's key is stored.
 - Login tokens are never sent to the phone or written to a log.
 - Notifications are encrypted for your phone. They show the chat's name and the start of Claude's answer or question, also on the lock screen, but never a command.
 
-Claude Phone keeps its own files in `claude-phone` inside your Claude folder, usually `C:\Users\<you>\.claude\claude-phone`: `devices.json` holds the paired devices, `push.json` the key for notifications, `uploads` the files you sent, `started.json` which session was started from which chat. To nest sessions of the Claude app, it reads which one started which from that app's own records, and nothing else from them.
+Claudia keeps its own files in `claudia` inside your Claude folder, usually `C:\Users\<you>\.claude\claudia`: `devices.json` holds the paired devices, `push.json` the key for notifications, `uploads` the files you sent, `started.json` which session was started from which chat. To nest sessions of the Claude app, it reads which one started which from that app's own records, and nothing else from them.
 
 ## Good to know
 
@@ -60,8 +60,8 @@ Claude Phone keeps its own files in `claude-phone` inside your Claude folder, us
 
 | You see | Do this |
 |---|---|
-| Tailscale isn't installed, running or connected | Open Tailscale on the PC and sign in. Claude Phone connects by itself. |
-| Port 4517 is taken | Claude Phone is already running in another window. Or start it with `start.cmd --port 4600`. |
+| Tailscale isn't installed, running or connected | Open Tailscale on the PC and sign in. Claudia connects by itself. |
+| Port 4517 is taken | Claudia is already running in another window. Or start it with `start.cmd --port 4600`. |
 | Claude Code isn't signed in | Add a CLI account in Claude Account Switcher. |
 | The phone can't reach the PC | Check that the PC is awake, and that Tailscale is on, on both. |
 

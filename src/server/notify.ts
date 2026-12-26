@@ -139,7 +139,7 @@ export class Notifier {
   private async sendTo(devices: ReturnType<Auth['subscribers']>, chat: string, news: News) {
     if (!this.index.get(chat)) await this.index.refresh()
     const known = this.index.get(chat)
-    const message = { chat, title: known?.title ?? 'Claude Phone', body: await this.wordsFor(chat, news), kind: news, at: Date.now() }
+    const message = { chat, title: known?.title ?? 'Claudia', body: await this.wordsFor(chat, news), kind: news, at: Date.now() }
     await Promise.all(devices.map(d => this.deliver(d, message, chat.replace(/-/g, ''))))
   }
 
@@ -170,6 +170,6 @@ export class Notifier {
   async test(id: string) {
     const device = this.auth.subscribers().find(d => d.id === id)
 
-    return device ? this.deliver(device, { title: 'Claude Phone', body: 'Notifications work on this device' }) : 'gone'
+    return device ? this.deliver(device, { title: 'Claudia', body: 'Notifications work on this device' }) : 'gone'
   }
 }

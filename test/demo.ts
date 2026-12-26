@@ -171,10 +171,10 @@ for (const p of people) {
   }
 }
 const port = Number(process.env.PORT) || 4518
-const auth = new Auth(join(config, 'claude-phone', 'devices.json'))
+const auth = new Auth(join(config, 'claudia', 'devices.json'))
 for (const name of ['iPhone', 'Android phone']) auth.pair(auth.newCode(), name)
 const idOf = (file: string) => file.slice(-42, -6)
-const started = new Started(join(config, 'claude-phone', 'started.json'))
+const started = new Started(join(config, 'claudia', 'started.json'))
 for (const file of nested) started.add(idOf(file), idOf(live))
 const index = new ChatIndex(started)
 const runs = new Runs(index, () => isolatedEnv(config, api.url), () => true)
@@ -186,7 +186,7 @@ runs.tokens = async () => ({
     models: [{ id: 'claude-opus-5-6', tokens: 6_240_000 }, { id: 'claude-haiku-5-5', tokens: 812_000 }],
   })
 const watchers = new Live(index, runs)
-const push = new Push(join(config, 'claude-phone', 'push.json'))
+const push = new Push(join(config, 'claudia', 'push.json'))
 const notifier = new Notifier(auth, push, index, watchers, runs)
 createHelper({ auth, index, runs, accounts: new Accounts(async () => undefined), push, notifier, live: watchers, webDir: 'dist/web', port }).listen(port, '127.0.0.1', () => {
   console.log(`Demo with made-up chats: http://localhost:${port}/#pair=${auth.newCode()}`)

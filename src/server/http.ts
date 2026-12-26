@@ -33,7 +33,9 @@ export type Options = {
   publicUrl?: () => string | undefined
 }
 
-const COOKIE = 'claude_phone'
+const COOKIE = 'claudia'
+// Phones paired under the app's first name have this one, until they come by.
+const OLD_COOKIE = 'claude_phone'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const MAX_MESSAGE = 100_000
 
@@ -70,8 +72,11 @@ const SECURITY = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 }
 
-const readCookie = (req: IncomingMessage) =>
-  req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1)
+const readCookie = (req: IncomingMessage, name = COOKIE) =>
+  req.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${name}=`))?.slice(name.length + 1)
+
+const toCookie = (key: string, origin: string) => `${COOKIE}=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${YEAR}${origin.startsWith('https:') ? '; Secure' : ''}`
+const DROP_OLD = `${OLD_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`
 
 class Refusal extends Error {
   constructor(readonly status: number, message: string) {
@@ -134,7 +139,7 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
 
     if (!isRead) {
       // Other sites can't set this header, nor fake their Origin.
-      if (req.headers.origin !== origin || req.headers['x-claude-phone'] !== '1') throw new Refusal(403, 'Cross-site request.')
+      if (req.headers.origin !== origin || (req.headers['x-claudia'] ?? req.headers['x-claude-phone']) !== '1') throw new Refusal(403, 'Cross-site request.')
       const kind = url.pathname.startsWith('/api/uploads/') ? /^application\/octet-stream$/ : /^application\/json\b/
       if (req.method === 'POST' && !kind.test(req.headers['content-type'] ?? '')) throw new Refusal(415, 'Wrong content type.')
     }
@@ -153,15 +158,17 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       const { code, name } = await readBody(req)
       const key = auth.pair(String(code ?? ''), String(name ?? ''))
       if (!key) throw new Refusal(403, 'That code is wrong or has expired.')
-      const secure = origin.startsWith('https:') ? '; Secure' : ''
-      res.setHeader('Set-Cookie', `${COOKIE}=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${YEAR}${secure}`)
+      res.setHeader('Set-Cookie', toCookie(key, origin))
       json(req, res, 200, { ok: true })
       return
     }
 
     // Everything below needs a paired device.
-    const device = auth.deviceOf(readCookie(req))
+    const oldKey = readCookie(req, OLD_COOKIE)
+    const known = auth.deviceOf(readCookie(req))
+    const device = known ?? auth.deviceOf(oldKey)
     if (!device) throw new Refusal(401, 'Not paired.')
+    if (oldKey !== undefined) res.setHeader('Set-Cookie', [...(known ? [] : [toCookie(oldKey, origin)]), DROP_OLD])
 
     if (req.method === 'DELETE' && url.pathname === '/api/push') {
       auth.subscribe(device.id, undefined)
@@ -186,7 +193,7 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       const id = /^\/api\/devices\/([\w-]+)$/.exec(url.pathname)?.[1]
       if (!id || !auth.remove(id)) throw new Refusal(404, 'No such device.')
       live.dropDevice(id)
-      if (id === device.id) res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`)
+      if (id === device.id) res.setHeader('Set-Cookie', [`${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`, DROP_OLD])
       json(req, res, 200, { ok: true })
       return
     }

@@ -120,7 +120,7 @@ export function splitFiles(text: string): { text: string; files: string[] } {
   const at = text.lastIndexOf(HEAD)
   if (at === -1) return { text, files: [] }
   const lines = text.slice(at + HEAD.length).trim().split('\n')
-  if (!lines.every(line => /^- .*[\\/]claude-phone[\\/]uploads[\\/][0-9a-f-]{36}[\\/][^\\/]+$/.test(line))) return { text, files: [] }
+  if (!lines.every(line => /^- .*[\\/](?:claudia|claude-phone)[\\/]uploads[\\/][0-9a-f-]{36}[\\/][^\\/]+$/.test(line))) return { text, files: [] }
 
   return { text: text.slice(0, at).trim(), files: lines.map(line => line.split(/[\\/]/).at(-1)!) }
 }

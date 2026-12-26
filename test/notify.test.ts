@@ -35,13 +35,13 @@ mkdirSync(project, { recursive: true })
 const first = { ...prompt('Fix the till'), cwd, sessionId: CHAT }
 writeFileSync(join(project, `${CHAT}.jsonl`), toText([first, { ...says('Yes'), parentUuid: first.uuid, cwd, sessionId: CHAT }]))
 
-const deviceFile = join(config, 'claude-phone', 'devices.json')
+const deviceFile = join(config, 'claudia', 'devices.json')
 const auth = new Auth(deviceFile)
 const index = new ChatIndex()
 let api: Awaited<ReturnType<typeof startMockApi>>
 const runs = new Runs(index, () => isolatedEnv(config, api.url), () => true)
 const live = new Live(index, runs)
-const push = new Push(join(config, 'claude-phone', 'push.json'), endpoint => endpoint.startsWith('http://127.0.0.1:'), [50])
+const push = new Push(join(config, 'claudia', 'push.json'), endpoint => endpoint.startsWith('http://127.0.0.1:'), [50])
 const notifier = new Notifier(auth, push, index, live, runs, { every: 40, settle: 250, again: 400 })
 let phone: Awaited<ReturnType<typeof startPushService>>
 let server: Server
@@ -49,7 +49,7 @@ let origin = ''
 let cookie = ''
 const call = async (method: string, path: string, body?: object) => {
   const res = await fetch(origin + path, {
-    method, headers: { cookie, origin, 'x-claude-phone': '1', 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}),
+    method, headers: { cookie, origin, 'x-claudia': '1', 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}),
   })
   return { status: res.status, body: (await res.json()) as any }
 }
@@ -74,7 +74,7 @@ before(async () => {
   origin = `http://localhost:${port}`
   server = createHelper({ auth, index, live, runs, accounts: new Accounts(async () => undefined), push, notifier, webDir: 'dist/web', port })
   await new Promise<void>(r => server.listen(port, '127.0.0.1', r))
-  cookie = `claude_phone=${auth.pair(auth.newCode(), 'Test')}`
+  cookie = `claudia=${auth.pair(auth.newCode(), 'Test')}`
 })
 beforeEach(async () => {
   phone.got.length = 0
@@ -108,7 +108,7 @@ test('the PC only calls real push services', () => {
 })
 
 test('subscribing needs a paired device and this very page', async () => {
-  const headers = { origin, 'x-claude-phone': '1', 'content-type': 'application/json' }
+  const headers = { origin, 'x-claudia': '1', 'content-type': 'application/json' }
   const send = (h: Record<string, string>, path = '/api/push') => fetch(origin + path, { method: 'POST', headers: h, body: JSON.stringify(phone.subscription) }).then(r => r.status)
   assert.equal(await send(headers), 401)
   assert.equal(await send(headers, '/api/push/test'), 401)
@@ -118,7 +118,7 @@ test('subscribing needs a paired device and this very page', async () => {
   assert.equal(body.isOn, true)
   assert.equal(Buffer.from(body.key, 'base64url').length, 65)
   assert.ok(!JSON.stringify((await call('GET', '/api/devices')).body).includes('secret-address'))
-  assert.equal(new Push(join(config, 'claude-phone', 'push.json')).key, push.key, 'the key outlives a restart')
+  assert.equal(new Push(join(config, 'claudia', 'push.json')).key, push.key, 'the key outlives a restart')
 })
 
 test('a question and the end of a phone run are told, without the command', async () => {
@@ -217,5 +217,5 @@ test('turning off and removing a device both end it', async () => {
   auth.remove(id)
   assert.equal(auth.subscribers().length, 0)
   assert.ok(!readFileSync(deviceFile, 'utf8').includes('secret-address'))
-  cookie = `claude_phone=${auth.pair(auth.newCode(), 'Test')}`
+  cookie = `claudia=${auth.pair(auth.newCode(), 'Test')}`
 })

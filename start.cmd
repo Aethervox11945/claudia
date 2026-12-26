@@ -1,21 +1,21 @@
 @echo off
-rem Double-click to start Claude Phone. The first start also installs what it needs.
+rem Double-click to start Claudia. The first start also installs what it needs.
 setlocal
-title Claude Phone
+title Claudia
 cd /d "%~dp0"
 echo.
-echo   Starting Claude Phone. One moment...
+echo   Starting Claudia. One moment...
 
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)" 2>nul
 if errorlevel 1 (
   echo.
-  echo   Claude Phone needs Node.js 20 or newer. Install it from https://nodejs.org
+  echo   Claudia needs Node.js 20 or newer. Install it from https://nodejs.org
   echo   and start this again.
   goto failed
 )
 
 rem The copy tells whether what is installed still fits.
-fc /b package-lock.json node_modules\.claude-phone-lock >nul 2>nul
+fc /b package-lock.json node_modules\.claudia-lock >nul 2>nul
 if errorlevel 1 (
   echo.
   echo   Installing what it needs. This can take a few minutes the first time.
@@ -25,10 +25,10 @@ if errorlevel 1 (
   if errorlevel 1 (
     echo.
     echo   The installation did not work. Check your internet connection, close any
-    echo   other Claude Phone window and start this again.
+    echo   other Claudia window and start this again.
     goto failed
   )
-  copy /y package-lock.json node_modules\.claude-phone-lock >nul
+  copy /y package-lock.json node_modules\.claudia-lock >nul
 )
 
 node build.mjs >nul

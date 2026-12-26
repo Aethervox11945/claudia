@@ -83,7 +83,7 @@ export class ChatIndex {
   private loading: Promise<Chat[]> | undefined
   private hasListed = false
 
-  constructor(readonly started = new Started(join(configDir(), 'claude-phone', 'started.json'))) {}
+  constructor(readonly started = new Started(join(configDir(), 'claudia', 'started.json'))) {}
 
   pathOf(id: string) {
     return CHAT_ID.test(id) ? this.known.get(id)?.path : undefined

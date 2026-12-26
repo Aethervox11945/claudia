@@ -28,7 +28,7 @@ const MODELS_FOR = 10 * 60_000
 const PLAN_FOR = 30_000
 const TOKENS_FOR = 5 * 60_000
 const PROBLEMS: { [result in Closed]?: string } = {
-  self: 'Claude Phone itself was started from this chat, so closing it would cut you off. Start Claude Phone in its own terminal first.',
+  self: 'Claudia itself was started from this chat, so closing it would cut you off. Start Claudia in its own terminal first.',
   failed: "Couldn't close this chat on your PC. Close it there instead.",
 }
 const MODES: Record<Approval, PermissionMode> = { ask: 'default', edits: 'acceptEdits', auto: 'auto' }
@@ -124,7 +124,7 @@ export class Runs implements PhoneRuns {
     private readonly index: ChatIndex,
     private readonly env: () => Record<string, string | undefined> = claudeEnv,
     private readonly hasLogin: () => boolean = isSignedIn,
-    readonly uploads = new Uploads(join(configDir(), 'claude-phone', 'uploads')),
+    readonly uploads = new Uploads(join(configDir(), 'claudia', 'uploads')),
   ) {
     index.phone = this
     this.approvals = new Approvals(join(dirname(uploads.dir), 'approvals.json'))

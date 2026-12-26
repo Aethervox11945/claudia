@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib'
 import { badge, icon, iconSvg } from './icons.mjs'
 
 // --try builds the app aside, to see whether it works.
-const out = process.argv.includes('--try') ? 'node_modules/.claude-phone-try' : 'dist'
+const out = process.argv.includes('--try') ? 'node_modules/.claudia-try' : 'dist'
 const node = { bundle: true, platform: 'node', target: 'node20', format: 'esm', packages: 'external', logLevel: 'warning' }
 
 if (process.argv.includes('--test')) {

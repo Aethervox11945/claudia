@@ -1,4 +1,4 @@
-// Restarts Claude Phone from anywhere, also from a chat that runs on it: tries
+// Restarts Claudia from anywhere, also from a chat that runs on it: tries
 // the new version first, lets running answers finish, then swaps them.
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -8,8 +8,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const asked = join(here, 'node_modules', '.claude-phone-restart')
-const TRY = join('node_modules', '.claude-phone-try')
+const asked = join(here, 'node_modules', '.claudia-restart')
+const TRY = join('node_modules', '.claudia-try')
 const WAIT = 30 * 60_000
 const sleep = ms => new Promise(done => setTimeout(done, ms))
 
@@ -91,7 +91,7 @@ async function main() {
       console.error('  The restart window did not open. Nothing was changed.')
       return 1
     }
-    console.log('  Claude Phone restarts as soon as all running answers are finished.')
+    console.log('  Claudia restarts as soon as all running answers are finished.')
     return 0
   }
 
@@ -101,7 +101,7 @@ async function main() {
     const said = found.helper.command.split(/dist[\\/]server\.mjs"?/)[1].match(/[^\s"]+/g) ?? []
     // On to a command line again, so only what is plainly harmless.
     args = said.filter(a => /^[\w:/.=-]+$/.test(a))
-    console.log('\n  Claude Phone restarts when running answers are finished.\n  Your phone stays paired. Close this window to call it off.')
+    console.log('\n  Claudia restarts when running answers are finished.\n  Your phone stays paired. Close this window to call it off.')
     let quiet = 0
     for (const end = Date.now() + WAIT; quiet < 2; await sleep(1500)) {
       if (Date.now() > end) {

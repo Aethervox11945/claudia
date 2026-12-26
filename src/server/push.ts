@@ -8,7 +8,7 @@ import { dirname } from 'node:path'
 export type Subscription = { endpoint: string; p256dh: string; auth: string }
 
 // A made-up contact. The real address of whoever runs this is nobody's business.
-const CONTACT = 'mailto:claude-phone@example.com'
+const CONTACT = 'mailto:claudia@example.com'
 const TOKEN_LIFE = 12 * 3600
 const KEEP_FOR = 4 * 3600
 const RETRIES = [2000, 15_000]

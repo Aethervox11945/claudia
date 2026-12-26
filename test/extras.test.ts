@@ -43,17 +43,17 @@ function newChat() {
 
 let api: Awaited<ReturnType<typeof startMockApi>>
 let asked: any[] = []
-const auth = new Auth(join(config, 'claude-phone', 'devices.json'))
+const auth = new Auth(join(config, 'claudia', 'devices.json'))
 const index = new ChatIndex()
 const runs = new Runs(index, () => isolatedEnv(config, api.url), () => true)
 const live = new Live(index, runs)
-const push = new Push(join(config, 'claude-phone', 'push.json'))
+const push = new Push(join(config, 'claudia', 'push.json'))
 const notifier = new Notifier(auth, push, index, live, runs)
-const dir = join(config, 'claude-phone', 'uploads')
+const dir = join(config, 'claudia', 'uploads')
 let server: Server
 let origin = ''
 let cookie = ''
-const headers = () => ({ cookie, origin, 'x-claude-phone': '1', 'content-type': 'application/json' })
+const headers = () => ({ cookie, origin, 'x-claudia': '1', 'content-type': 'application/json' })
 const call = async (path: string, body?: object) => {
   const res = await fetch(origin + path, { headers: headers(), ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) })
   return { status: res.status, body: (await res.json()) as any }
@@ -93,7 +93,7 @@ before(async () => {
   origin = `http://localhost:${port}`
   server = createHelper({ auth, index, live, runs, accounts: new Accounts(async () => undefined), push, notifier, webDir: 'dist/web', port })
   await new Promise<void>(r => server.listen(port, '127.0.0.1', r))
-  cookie = `claude_phone=${auth.pair(auth.newCode(), 'Test')}`
+  cookie = `claudia=${auth.pair(auth.newCode(), 'Test')}`
 })
 beforeEach(() => void (asked = []))
 after(async () => {
@@ -119,7 +119,7 @@ test('file names are made safe', () => {
 test('uploading needs a paired device, this very page, and a sane size', async () => {
   assert.equal((await upload('a.txt', PNG, { cookie: '' })).status, 401)
   assert.equal((await upload('a.txt', PNG, { origin: 'https://evil.example' })).status, 403)
-  assert.equal((await upload('a.txt', PNG, { 'x-claude-phone': '' })).status, 403)
+  assert.equal((await upload('a.txt', PNG, { 'x-claudia': '' })).status, 403)
   assert.equal((await upload('a.txt', PNG, { 'content-type': 'text/plain' })).status, 415)
   assert.equal((await upload('a.txt', PNG, {}, 'not-an-id')).status, 400)
   assert.equal(existsSync(dir), false)

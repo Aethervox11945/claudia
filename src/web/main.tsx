@@ -43,7 +43,7 @@ function Pair({ code: scanned, onPaired }: { code: string | undefined; onPaired:
       buzz('done')
       onPaired()
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 403 ? 'That code is wrong or has expired. Press P on your PC for a new one.' : "Can't reach your PC. Check that Claude Phone is running there.")
+      setError(e instanceof ApiError && e.status === 403 ? 'That code is wrong or has expired. Press P on your PC for a new one.' : "Can't reach your PC. Check that Claudia is running there.")
       setBusy(false)
     }
   }
@@ -54,7 +54,7 @@ function Pair({ code: scanned, onPaired }: { code: string | undefined; onPaired:
   return (
     <form class="pair" onSubmit={e => { e.preventDefault(); void send(code) }}>
       <h1>Pair this phone</h1>
-      <p>Scan the QR code in the Claude Phone window on your PC, or type the code shown below it.</p>
+      <p>Scan the QR code in the Claudia window on your PC, or type the code shown below it.</p>
       <label for="code">Pairing code</label>
       <input id="code" value={code} onInput={e => { setCode(e.currentTarget.value); setError('') }} autocomplete="one-time-code" autocapitalize="characters" spellcheck={false} maxLength={14} aria-describedby="pair-error" />
       <p id="pair-error" class="error" aria-live="polite">{error}</p>

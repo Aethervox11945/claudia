@@ -87,8 +87,8 @@ export function Notifications({ isOnline }: { isOnline: boolean }) {
       <h2>Notifications</h2>
       <p class="sub">When Claude needs your answer or finishes, on this device. They show the chat's name and the start of Claude's answer, never a command.</p>
       {state === 'install' && <p>Install the app first, with the button above. Open it from your Home Screen and come back to this page.</p>}
-      {state === 'unable' && <p>This browser can't show notifications from Claude Phone.</p>}
-      {state === 'blocked' && <p>Notifications are blocked. Allow them for Claude Phone in your phone's settings, then open the app again.</p>}
+      {state === 'unable' && <p>This browser can't show notifications from Claudia.</p>}
+      {state === 'blocked' && <p>Notifications are blocked. Allow them for Claudia in your phone's settings, then open the app again.</p>}
       {state === 'off' && <button class="button main" disabled={!isOnline || busy !== undefined} onClick={() => void turnOn()}>{busy ? 'Turning on' : 'Turn on notifications'}</button>}
       {state === 'on' && (
         <div class="pair-of">

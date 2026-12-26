@@ -18,7 +18,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 
 // What someone asked for and didn't get can be felt.
 const post = (path: string, body: object) =>
-  call<unknown>(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-claude-phone': '1' }, body: JSON.stringify(body) }).catch(e => {
+  call<unknown>(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-claudia': '1' }, body: JSON.stringify(body) }).catch(e => {
     buzz('error')
     throw e
   })
@@ -27,12 +27,12 @@ export const checkPaired = () => call<unknown>('/api/devices')
 
 export const loadDevices = () => call<{ devices: Device[] }>('/api/devices').then(d => d.devices)
 
-export const removeDevice = (id: string) => call<unknown>(`/api/devices/${id}`, { method: 'DELETE', headers: { 'x-claude-phone': '1' } })
+export const removeDevice = (id: string) => call<unknown>(`/api/devices/${id}`, { method: 'DELETE', headers: { 'x-claudia': '1' } })
 
 export const loadPush = () => call<{ key: string; isOn: boolean }>('/api/push')
 
 export const savePush = (subscription: PushSubscription | undefined) =>
-  subscription ? post('/api/push', subscription.toJSON()) : call<unknown>('/api/push', { method: 'DELETE', headers: { 'x-claude-phone': '1' } })
+  subscription ? post('/api/push', subscription.toJSON()) : call<unknown>('/api/push', { method: 'DELETE', headers: { 'x-claudia': '1' } })
 
 export const testPush = () => post('/api/push/test', {})
 
@@ -80,7 +80,7 @@ export function upload(id: string, name: string, body: Blob, onProgress: (part: 
     request.onabort = () => no(new Error('Cancelled.'))
     request.open('POST', `/api/uploads/${id}`)
     request.setRequestHeader('content-type', 'application/octet-stream')
-    request.setRequestHeader('x-claude-phone', '1')
+    request.setRequestHeader('x-claudia', '1')
     request.setRequestHeader('x-name', encodeURIComponent(name))
     request.send(body)
   })

@@ -9,7 +9,7 @@ addEventListener('push', e => {
   } catch {
     // Shown without details: every push must show something.
   }
-  const show = registration.showNotification(news.title || 'Claude Phone', {
+  const show = registration.showNotification(news.title || 'Claudia', {
     body: news.body || 'Open the app to see what is new',
     tag: news.chat || 'test',
     renotify: true,

@@ -70,7 +70,7 @@ export function draw({ phones, url, local, isLocalOnly, problem, code, news, isE
   const canConnect = url !== undefined || isLocalOnly
   const status = url ? `${good('●')} Ready for your phone` : isLocalOnly ? `${good('●')} Running, for this PC only` : problem ? `${bad('●')} Your phone can't connect yet` : `${clay('●')} Connecting to Tailscale`
   const out = [
-    `${clay('▄█████▄')}   ${strong('Claude Phone')}`,
+    `${clay('▄█████▄')}   ${strong('Claudia')}`,
     `${clay('███')}${paint('48;2;217;119;87;38;2;255;250;240')('*')}${clay('███')}   ${status}`,
     `${clay('██████▀')}   ${dim(url ?? (isLocalOnly ? local : ''))}`.trimEnd(),
     '',
@@ -116,7 +116,7 @@ export function draw({ phones, url, local, isLocalOnly, problem, code, news, isE
     for (const [i, p] of sorted.slice(0, most).entries()) out.push(`${p.isOpen ? good('●') : dim('○')} ${names[i]!.padEnd(column)}${p.isOpen ? good('open now') : dim(lastUsed(p.seenAt, now))}`)
     if (sorted.length > most) out.push(dim(`  and ${sorted.length - most} more`))
     out.push('')
-    if (!code) out.push(...wrap('Nothing to scan. Just open Claude Phone on it.', room), ...wrap('Press P only if the phone asks for a code, or to add another one.', room).map(dim), '')
+    if (!code) out.push(...wrap('Nothing to scan. Just open Claudia on it.', room), ...wrap('Press P only if the phone asks for a code, or to add another one.', room).map(dim), '')
   } else if (!code && !isExpired) out.push(dim('No phone is paired yet.'), '')
 
   if (error) out.push(...wrap(`Last problem: ${harmless(error).slice(0, 300)}`, room).map(dim), '')
