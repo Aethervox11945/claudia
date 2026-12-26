@@ -1,11 +1,19 @@
-import { spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { Auth } from '../src/server/auth'
+import { ChatIndex } from '../src/server/chats'
+import { createHelper } from '../src/server/http'
+import { Live } from '../src/server/live'
+import { Runs } from '../src/server/runs'
 import { calls, prompt, returns, says, toText } from './lines'
+import { isolatedEnv, startMockApi } from './mock-api'
+import type { Block } from './mock-api'
 
-// Made-up chats in a temporary folder, to look at the app without real ones:
+// Made-up chats in a temporary folder, to try the app without real ones. Real
+// Claude Code answers, but from a script. Say "question", "plan", "edit" or
+// "talk"; anything else asks to run a command.
 //   npm run demo
 const config = mkdtempSync(join(tmpdir(), 'phone-demo-'))
 process.on('exit', () => rmSync(config, { recursive: true, force: true }))
@@ -14,10 +22,11 @@ let n = 0
 
 function chat(title: string, folder: string, minutesAgo: number, rows: object[], status?: string) {
   const id = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`
-  const dir = join(config, 'projects', `C--${folder}`)
+  const cwd = join(config, 'code', folder)
+  mkdirSync(cwd, { recursive: true })
+  const dir = join(config, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
   mkdirSync(dir, { recursive: true })
   const file = join(dir, `${id}.jsonl`)
-  const cwd = `C:\\code\\${folder}`
   writeFileSync(file, toText([...rows.map(r => ({ ...r, cwd, sessionId: id })), { type: 'custom-title', customTitle: title, sessionId: id }]))
   const at = new Date(Date.now() - minutesAgo * 60_000)
   utimesSync(file, at, at)
@@ -82,8 +91,41 @@ setInterval(() => {
   appendFileSync(live, toText([says(`Step ${step}: moved another batch of images and checked that each one opens.`), calls(`s${step}`, 'Bash', { command: `npm run migrate -- --batch ${step}`, description: `Move batch ${step}` }), returns(`s${step}`, '200 images moved')]))
 }, 3000).unref()
 
-const args = process.argv.slice(2)
-const helper = spawn(process.execPath, ['dist/server.mjs', ...(args.length ? args : ['--port', '4518'])], { stdio: 'inherit', env: { ...process.env, CLAUDE_CONFIG_DIR: config } })
-helper.on('exit', code => process.exit(code ?? 0))
-process.on('SIGINT', () => helper.kill())
-process.on('SIGTERM', () => helper.kill())
+const use = (name: string, input: unknown): Block => ({ type: 'tool_use', id: `toolu_${Math.random().toString(36).slice(2)}`, name, input })
+function writePlan(body: any): Block[] {
+  const file = /[^\s"'`]+[\\/]plans[\\/][^\s"'`]+\.md/.exec(JSON.stringify(body).replace(/\\\\/g, '\\'))?.[0]
+  return file ? [use('Write', { file_path: file, content: '## Keep the index warm\n\n1. Build it at startup\n2. Swap in a new one every hour\n3. Add a test for the first request\n\nNothing changes for people who search.' })] : [use('EnterPlanMode', {})]
+}
+
+const api = await startMockApi(body => {
+  const last = body.messages.filter((m: any) => m.role === 'user').at(-1)
+  const blocks: any[] = Array.isArray(last.content) ? last.content : [{ type: 'text', text: last.content }]
+  const text = JSON.stringify(blocks)
+  if (blocks.some(b => b.type === 'tool_result')) {
+    if (/plans.+\.md/.test(text) && !/plan mode/i.test(text)) return [use('ExitPlanMode', {})]
+    if (/plan mode/i.test(text)) return writePlan(body)
+    return [{ type: 'text', slowly: true, text: 'That worked. The **first search** now takes the same time as the others, and nothing else changed.' }]
+  }
+  if (/question/i.test(text)) return [use('AskUserQuestion', { questions: [
+    { question: 'Where should the finished index be kept?', header: 'Storage', multiSelect: false, options: [{ label: 'In memory', description: 'Fastest, and rebuilt at every start' }, { label: 'On disk', description: 'Starts sooner, needs about 40 MB' }] },
+    { question: 'Which searches should use it?', header: 'Scope', multiSelect: true, options: [{ label: 'Products', description: '' }, { label: 'Orders', description: '' }, { label: 'Customers', description: '' }] },
+  ] })]
+  if (/edit/i.test(text)) return [use('Write', { file_path: join(config, 'code', 'storefront', 'warm.ts'), content: "import { build } from './search'\n\n// Runs once, before the first request.\nexport const index = await build()\n" })]
+  if (/plan/i.test(text)) return writePlan(body)
+  if (/talk/i.test(text)) return [{ type: 'text', slowly: true, text: answer }]
+  return [{ type: 'text', slowly: true, text: 'I will clear the old index and time the first search again.' }, use('Bash', { command: 'rm -rf ./cache/search-index && npm run bench -- --only first-search --repeat 20 --output ./reports/first-search.json', description: 'Clear the old index and time the first search' })]
+})
+
+process.env.CLAUDE_CONFIG_DIR = config
+const port = 4518
+const auth = new Auth(join(config, 'claude-phone', 'devices.json'))
+const index = new ChatIndex()
+const runs = new Runs(index, () => isolatedEnv(config, api.url), () => true)
+createHelper({ auth, index, runs, live: new Live(index, runs), webDir: 'dist/web', port }).listen(port, '127.0.0.1', () => {
+  console.log(`Demo with made-up chats: http://localhost:${port}/#pair=${auth.newCode()}`)
+  console.log('Press Ctrl+C to stop.')
+})
+process.on('SIGINT', () => {
+  runs.close()
+  process.exit(0)
+})

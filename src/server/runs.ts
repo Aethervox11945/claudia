@@ -1,0 +1,384 @@
+import { spawn } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { query } from '@anthropic-ai/claude-agent-sdk'
+import type { EffortLevel, PermissionResult, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+
+import type { Ask, ChatState, Choice, Partial, RunView, Sent } from '../shared/types'
+import { forThisRun, toAsk } from './asks'
+import { configDir, readRunning } from './chats'
+import type { ChatIndex, PhoneRuns } from './chats'
+import type { Json } from './parse'
+import { lastSettings } from './transcript'
+
+// Why a request can't be done, in words for the phone.
+export class RunRefusal extends Error {}
+
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+const STOP_GRACE = 6000
+const WATCH_EVERY = 1000
+
+type Open = { ask: Ask; name: string; input: Json; answer: (result: PermissionResult) => void; updates: ReturnType<typeof forThisRun> }
+
+type Run = {
+  ready: Promise<void>
+  messages: Sent[]
+  partials: (Partial & { doneAt?: number })[]
+  asks: Map<string, Open>
+  // Calls allowed again for this run, where Claude Code has no rule for them.
+  allowed: Set<string>
+  query?: Query
+  pid?: number
+  // Hands Claude the next message, or `undefined` to end the run.
+  feed?: (message: Sent | undefined) => void
+  isEnding: boolean
+  isStopping: boolean
+  // Claude Code took the current message.
+  isTaken: boolean
+  error?: string
+}
+
+export type RunEvents = {
+  changed(chat: string): void
+  delta(chat: string, key: string, text: string): void
+  // Everything the transcript has must be out before the run's own view goes.
+  ending(chat: string): Promise<void>
+}
+
+// A clean environment: nothing from a Claude session this helper may have been
+// started in, and no API key that would be billed instead of the subscription.
+export function claudeEnv(): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {}
+  for (const [key, value] of Object.entries(process.env)) if (!/^(CLAUDE|ANTHROPIC)/i.test(key)) env[key] = value
+  if (process.env.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = process.env.CLAUDE_CONFIG_DIR
+
+  return env
+}
+
+// Only whether there is a login. The tokens go nowhere.
+export function isSignedIn(): boolean {
+  try {
+    const login = JSON.parse(readFileSync(join(configDir(), '.credentials.json'), 'utf8')).claudeAiOauth
+    return typeof login?.refreshToken === 'string' || typeof login?.accessToken === 'string'
+  } catch {
+    return false
+  }
+}
+
+export class Runs implements PhoneRuns {
+  private runs = new Map<string, Run>()
+  private failed = new Map<string, { error: string; unsent: string[] }>()
+  private pids = new Set<number>()
+  // Messages already taken, so a retry over a bad line can't send one twice.
+  private taken = new Set<string>()
+  private watch: NodeJS.Timeout | undefined
+  events: RunEvents | undefined
+
+  constructor(
+    private readonly index: ChatIndex,
+    private readonly env: () => Record<string, string | undefined> = claudeEnv,
+    private readonly hasLogin: () => boolean = isSignedIn,
+  ) {
+    index.phone = this
+  }
+
+  get isBusy() {
+    return this.runs.size > 0
+  }
+
+  isOurs(pid: number) {
+    return this.pids.has(pid)
+  }
+
+  stateOf(id: string): ChatState | undefined {
+    const run = this.runs.get(id)
+    return run && (run.asks.size > 0 ? 'waiting' : 'working')
+  }
+
+  view(id: string): RunView | null {
+    const run = this.runs.get(id)
+    if (!run) {
+      const failed = this.failed.get(id)
+      return failed ? { state: 'failed', messages: [], partials: [], asks: [], ...failed } : null
+    }
+    // By now the transcript has shown these.
+    run.partials = run.partials.filter(p => p.doneAt === undefined || Date.now() - p.doneAt < 3000)
+
+    return {
+      state: run.isStopping ? 'stopping' : run.asks.size > 0 ? 'waiting' : 'working',
+      messages: run.messages,
+      partials: run.partials.map(({ key, id, text }) => ({ key, id, text })),
+      asks: [...run.asks.values()].map(a => a.ask),
+      unsent: [],
+    }
+  }
+
+  async send(chat: string, id: string, text: string): Promise<void> {
+    if (this.taken.has(id)) return
+    const message: Sent = { id, text, isHeld: false }
+    const current = this.runs.get(chat)
+    if (current) {
+      // The same message again, while the first try is still being checked.
+      if (current.messages.some(m => m.id === id)) return current.ready
+      await current.ready
+      if (this.runs.get(chat) !== current || current.isStopping) throw new RunRefusal('The last run was just ending. Send it again.')
+      this.take(id)
+      message.isHeld = true
+      current.messages.push(message)
+      this.events?.changed(chat)
+      return
+    }
+
+    let settle!: { ok: () => void; no: (e: Error) => void }
+    const run: Run = {
+      ready: new Promise((ok, no) => (settle = { ok, no })),
+      messages: [message], partials: [], asks: new Map(), allowed: new Set(),
+      isEnding: false, isStopping: false, isTaken: false,
+    }
+    run.ready.catch(() => undefined)
+    // Holds the chat before the first wait, so two sends can't both start one.
+    this.runs.set(chat, run)
+    try {
+      const { cwd, path } = await this.check(chat)
+      const settings = await lastSettings(path)
+      if (run.isStopping) throw new RunRefusal('Stopped before it was sent.')
+      this.failed.delete(chat)
+      this.start(chat, run, cwd, settings)
+      this.take(id)
+      settle.ok()
+    } catch (e) {
+      this.runs.delete(chat)
+      settle.no(e as Error)
+      this.events?.changed(chat)
+      throw e
+    }
+    this.events?.changed(chat)
+  }
+
+  private take(id: string) {
+    this.taken.add(id)
+    if (this.taken.size > 1000) this.taken.delete(this.taken.values().next().value!)
+  }
+
+  private async openOnPc(chat: string) {
+    return (await readRunning()).some(r => r.sessionId === chat && !this.pids.has(r.pid))
+  }
+
+  private async check(chat: string) {
+    const path = this.index.pathOf(chat)
+    const known = this.index.get(chat)
+    if (!path || !known) throw new RunRefusal('This chat is no longer on the PC.')
+    if (await this.openOnPc(chat)) throw new RunRefusal('This chat is open on your PC. Close it there to go on from the phone.')
+    if (!known.path || !existsSync(known.path)) throw new RunRefusal(`The folder ${known.path || 'of this chat'} is no longer on the PC.`)
+    if (!this.hasLogin()) throw new RunRefusal("Claude Code isn't signed in on your PC. In Claude Account Switcher, choose Add account for the CLI.")
+
+    return { cwd: known.path, path }
+  }
+
+  private start(chat: string, run: Run, cwd: string, last: { model?: string; effort?: string; mode?: string }) {
+    const first = run.messages[0]!
+    async function* prompts(): AsyncGenerator<SDKUserMessage> {
+      let next: Sent | undefined = first
+      while (next) {
+        yield { type: 'user', uuid: next.id, message: { role: 'user', content: next.text }, parent_tool_use_id: null } as SDKUserMessage
+        next = await new Promise<Sent | undefined>(feed => (run.feed = feed))
+      }
+    }
+    run.query = query({
+      prompt: prompts(),
+      options: {
+        cwd,
+        resume: chat,
+        env: this.env(),
+        includePartialMessages: true,
+        systemPrompt: { type: 'preset', preset: 'claude_code' },
+        settingSources: ['user', 'project', 'local'],
+        // A chat left in plan mode stays there. Any other mode asks: what was
+        // fine to leave unasked at the PC isn't from afar.
+        permissionMode: last.mode === 'plan' ? 'plan' : 'default',
+        ...(last.model ? { model: last.model } : {}),
+        ...(last.effort && EFFORTS.includes(last.effort) ? { effort: last.effort as EffortLevel } : {}),
+        canUseTool: (name, input, about) => this.ask(chat, run, name, input, about),
+        spawnClaudeCodeProcess: o => {
+          const child = spawn(o.command, o.args, { cwd: o.cwd, env: o.env as NodeJS.ProcessEnv, signal: o.signal, stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+          const { pid } = child
+          if (pid !== undefined) {
+            run.pid = pid
+            this.pids.add(pid)
+            // Its session record can outlive it by a moment.
+            child.once('exit', () => setTimeout(() => this.pids.delete(pid), 3000).unref())
+          }
+          return child
+        },
+      },
+    })
+    this.watch ??= setInterval(() => void this.lookForPc(), WATCH_EVERY)
+    void this.follow(chat, run)
+  }
+
+  private async follow(chat: string, run: Run) {
+    let turn = 0
+    try {
+      for await (const m of run.query!) {
+        if (m.type === 'stream_event' && m.parent_tool_use_id === null) {
+          const e = m.event
+          if (e.type === 'message_start') turn++
+          else if (e.type === 'content_block_start' && e.content_block.type === 'text') run.partials.push({ key: `${turn}.${e.index}`, text: '' })
+          else if (e.type === 'content_block_delta' && e.delta.type === 'text_delta') {
+            const key = `${turn}.${e.index}`
+            const partial = run.partials.findLast(p => p.key === key)
+            if (partial) {
+              partial.text += e.delta.text
+              this.events?.delta(chat, key, e.delta.text)
+            }
+          }
+          run.isTaken = true
+        } else if (m.type === 'assistant' && m.parent_tool_use_id === null) {
+          run.isTaken = true
+          const isText = m.message.content.some(b => b.type === 'text')
+          const partial = isText ? run.partials.find(p => p.id === undefined) : undefined
+          if (partial) {
+            partial.id = m.uuid
+            partial.doneAt = Date.now()
+            this.events?.changed(chat)
+          }
+        } else if (m.type === 'result') {
+          if (m.subtype !== 'success' && !run.isStopping) run.error = `Claude stopped: ${m.errors?.join(' ') || m.subtype.replace(/_/g, ' ')}`
+          run.partials = run.partials.filter(p => p.id !== undefined)
+          run.messages.shift()
+          const next = run.isStopping || run.error ? undefined : run.messages[0]
+          if (next) {
+            next.isHeld = false
+            run.isTaken = false
+            this.events?.changed(chat)
+          } else run.isEnding = true
+          run.feed?.(next)
+        }
+      }
+    } catch (e) {
+      // Being stopped also ends Claude Code with an error.
+      if (!run.isStopping && !run.isEnding) run.error ??= `Claude Code stopped unexpectedly. ${(e as Error).message}`
+    }
+    this.closeAsks(run)
+    await this.events?.ending(chat).catch(() => undefined)
+    this.runs.delete(chat)
+    if (this.runs.size === 0) {
+      clearInterval(this.watch)
+      this.watch = undefined
+    }
+    // The current message is in the transcript once Claude Code took it.
+    const left = run.messages.filter((_, i) => i > 0 || !run.isTaken || run.isEnding)
+    if (run.isEnding && !run.isStopping && !run.error && left.length > 0) {
+      // They came in while the run was closing: a new one takes them.
+      for (const m of left) this.taken.delete(m.id)
+      try {
+        for (const m of left) await this.send(chat, m.id, m.text)
+      } catch (e) {
+        this.fail(chat, (e as Error).message, left)
+      }
+      return
+    }
+    if (run.error || (run.isStopping && left.length > 0)) this.fail(chat, run.error ?? '', left)
+    else this.events?.changed(chat)
+  }
+
+  private fail(chat: string, error: string, unsent: Sent[]) {
+    this.failed.set(chat, { error, unsent: unsent.map(m => m.id) })
+    this.events?.changed(chat)
+  }
+
+  private ask(chat: string, run: Run, name: string, input: Json, about: Parameters<typeof toAsk>[2] & { signal: AbortSignal }): Promise<PermissionResult> {
+    if (run.isStopping) return Promise.resolve({ behavior: 'deny', message: 'Stopped by the user.', interrupt: true })
+    if (run.allowed.has(sameCall(name, input))) return Promise.resolve({ behavior: 'allow', updatedInput: input })
+
+    return new Promise(done => {
+      const ask = toAsk(name, input, about)
+      const answer = (result: PermissionResult) => {
+        if (!run.asks.delete(ask.id)) return
+        done(result)
+        this.events?.changed(chat)
+      }
+      run.asks.set(ask.id, { ask, name, input, answer, updates: forThisRun(about.suggestions) })
+      about.signal.addEventListener('abort', () => answer({ behavior: 'deny', message: 'No longer needed.' }), { once: true })
+      this.events?.changed(chat)
+    })
+  }
+
+  answer(chat: string, askId: string, choice: Choice, note: string, answers: Record<string, unknown>) {
+    const run = this.runs.get(chat)
+    const open = run?.asks.get(askId)
+    if (!run || !open) throw new RunRefusal('That was already answered.')
+    const { ask, name, input } = open
+    if (choice === 'deny') {
+      const why = note.trim()
+      open.answer({
+        behavior: 'deny',
+        message:
+          ask.kind === 'plan'
+            ? `The user wants to keep planning.${why ? ` They said: ${why}` : ' Ask what they would like to change.'}`
+            : ask.kind === 'question'
+              ? `The user chose not to answer.${why ? ` They said: ${why}` : ''}`
+              : `The user did not allow this.${why ? ` They said: ${why}` : " Don't try to get it done another way. Go on without it, or ask what to do instead."}`,
+      })
+    } else if (ask.kind === 'question') {
+      const given: Record<string, string> = {}
+      for (const { question } of ask.questions) {
+        const text = answers[question]
+        if (typeof text !== 'string' || text.trim() === '') throw new RunRefusal('Answer every question first.')
+        given[question] = text.trim()
+      }
+      open.answer({ behavior: 'allow', updatedInput: { ...input, answers: given } })
+    } else if (choice === 'run' && ask.kind === 'tool') {
+      if (ask.scope === undefined) throw new RunRefusal('This can only be allowed one time.')
+      if (open.updates.length === 0) run.allowed.add(sameCall(name, input))
+      open.answer({ behavior: 'allow', updatedInput: input, ...(open.updates.length > 0 ? { updatedPermissions: open.updates } : {}) })
+    } else {
+      open.answer({ behavior: 'allow', updatedInput: input })
+    }
+  }
+
+  async stop(chat: string, why?: string) {
+    const run = this.runs.get(chat)
+    if (!run || run.isStopping) return
+    run.isStopping = true
+    if (why) run.error = why
+    this.events?.changed(chat)
+    const force = setTimeout(() => run.query?.close(), STOP_GRACE)
+    void run.query?.interrupt().catch(() => run.query?.close())
+    this.closeAsks(run)
+    run.feed?.(undefined)
+    await Promise.race([
+      new Promise<void>(done => {
+        const look = setInterval(() => {
+          if (this.runs.get(chat) !== run) (clearInterval(look), done())
+        }, 50)
+        look.unref()
+      }),
+      new Promise<void>(done => setTimeout(done, STOP_GRACE + 3000).unref()),
+    ])
+    clearTimeout(force)
+  }
+
+  private closeAsks(run: Run) {
+    for (const open of [...run.asks.values()]) open.answer({ behavior: 'deny', message: 'Stopped by the user.', interrupt: true })
+  }
+
+  // Two writers would tangle the chat, so the PC wins.
+  private async lookForPc() {
+    const running = await readRunning()
+    for (const [chat, run] of this.runs) {
+      if (!run.isStopping && running.some(r => r.sessionId === chat && !this.pids.has(r.pid))) {
+        void this.stop(chat, 'This chat was opened on your PC, so the phone stopped.')
+      }
+    }
+  }
+
+  close() {
+    for (const run of this.runs.values()) {
+      run.isStopping = true
+      run.query?.close()
+    }
+  }
+}
+
+const sameCall = (name: string, input: Json) => JSON.stringify([name, input])

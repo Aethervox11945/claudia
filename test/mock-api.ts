@@ -3,13 +3,13 @@ import type { AddressInfo } from 'node:net'
 
 // A stand-in for the Claude API. `reply` gets the request body and answers the
 // content blocks to stream back.
-export type Block = { type: 'text'; text: string } | { type: 'tool_use'; id: string; name: string; input: unknown }
+export type Block = { type: 'text'; text: string; slowly?: boolean } | { type: 'tool_use'; id: string; name: string; input: unknown }
 
 export async function startMockApi(reply: (body: any) => Block[]) {
   const server = createServer((req, res) => {
     let raw = ''
     req.on('data', d => (raw += d))
-    req.on('end', () => {
+    req.on('end', async () => {
       if (!req.url?.startsWith('/v1/messages') || req.url.includes('count_tokens')) {
         res.writeHead(req.url?.includes('count_tokens') ? 200 : 404, { 'content-type': 'application/json' })
         res.end('{"input_tokens":10}')
@@ -28,16 +28,20 @@ export async function startMockApi(reply: (body: any) => Block[]) {
       res.writeHead(200, { 'content-type': 'text/event-stream' })
       const send = (type: string, data: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
       send('message_start', { message: { ...message, content: [], stop_reason: null, stop_sequence: null } })
-      blocks.forEach((block, index) => {
+      for (const [index, block] of blocks.entries()) {
         if (block.type === 'text') {
           send('content_block_start', { index, content_block: { type: 'text', text: '' } })
-          send('content_block_delta', { index, delta: { type: 'text_delta', text: block.text } })
+          for (const text of block.slowly ? block.text.match(/\S+\s*/g)! : [block.text]) {
+            if (block.slowly) await new Promise(r => setTimeout(r, 25))
+            if (res.destroyed) return
+            send('content_block_delta', { index, delta: { type: 'text_delta', text } })
+          }
         } else {
           send('content_block_start', { index, content_block: { ...block, input: {} } })
           send('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(block.input) } })
         }
         send('content_block_stop', { index })
-      })
+      }
       send('message_delta', { delta: { stop_reason, stop_sequence: null }, usage })
       send('message_stop', {})
       res.end()

@@ -140,6 +140,20 @@ export class Follower {
   }
 }
 
+// How the chat last ran, so that going on from the phone changes nothing.
+export async function lastSettings(path: string): Promise<{ model?: string; effort?: string; mode?: string }> {
+  const file = await open(path, 'r')
+  try {
+    const { size } = await file.stat()
+    const { rows } = await readBack(file, await lastLineEnd(file, size), 120)
+    const last = (key: 'model' | 'effort' | 'mode') => rows.findLast(row => row[key] !== undefined)?.[key]
+
+    return { model: last('model'), effort: last('effort'), mode: last('mode') }
+  } finally {
+    await file.close()
+  }
+}
+
 // One line in full, for a tool call someone opened.
 export async function readLine(path: string, at: number): Promise<Item[]> {
   const file = await open(path, 'r')

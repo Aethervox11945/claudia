@@ -11,6 +11,7 @@ import { Auth } from '../src/server/auth'
 import { ChatIndex } from '../src/server/chats'
 import { createHelper } from '../src/server/http'
 import { Live } from '../src/server/live'
+import { Runs } from '../src/server/runs'
 import { prompt, says, toText } from './lines'
 
 const config = mkdtempSync(join(tmpdir(), 'phone-h-'))
@@ -25,7 +26,8 @@ let port: number
 let server: ReturnType<typeof createHelper>
 const auth = new Auth(deviceFile)
 const index = new ChatIndex()
-const live = new Live(index)
+const runs = new Runs(index)
+const live = new Live(index, runs)
 
 type Answer = { status: number; headers: Record<string, any>; body: string }
 const ask = (method: string, path: string, headers: Record<string, string> = {}, body?: string) =>
@@ -47,7 +49,7 @@ before(async () => {
   await new Promise(r => probe.once('listening', r))
   port = (probe.address() as AddressInfo).port
   await new Promise(r => probe.close(r))
-  server = createHelper({ auth, index, live, webDir: 'dist/web', port, publicUrl: PUBLIC })
+  server = createHelper({ auth, index, live, runs, webDir: 'dist/web', port, publicUrl: PUBLIC })
   await new Promise<void>(r => server.listen(port, '127.0.0.1', r))
 })
 after(() => {
@@ -169,4 +171,25 @@ test('a removed device is cut off at once', async () => {
   assert.equal((await ask('DELETE', `/api/devices/${current}`, { cookie, ...post() })).status, 200)
   await stream.until(stream.ended)
   assert.equal((await ask('GET', '/api/devices', { cookie })).status, 401)
+})
+
+test('sending, stopping and answering need a paired device and this very page', async () => {
+  const cookie = (await paired()).split(';')[0]!
+  for (const act of ['send', 'stop', 'answer']) {
+    const path = `/api/chats/${ID}/${act}`
+    assert.equal((await ask('POST', path, post(), '{}')).status, 401)
+    assert.equal((await ask('POST', path, { cookie, 'content-type': 'application/json' }, '{}')).status, 403)
+    assert.equal((await ask('POST', path, { cookie, ...post('https://evil.example') }, '{}')).status, 403)
+    assert.equal((await ask('POST', path, { cookie, ...post(), 'content-type': 'text/plain' }, '{}')).status, 415)
+    assert.equal((await ask('GET', path, { cookie })).status, 404)
+  }
+  const send = (body: object, chat = ID) => ask('POST', `/api/chats/${chat}/send`, { cookie, ...post() }, JSON.stringify(body))
+  const id = '00000000-0000-4000-8000-00000000000a'
+  assert.equal((await send({ id: 'x', text: 'hi' })).status, 400)
+  assert.equal((await send({ id, text: ' ' })).status, 400)
+  assert.equal((await send({ id, text: 'x'.repeat(100_001) })).status, 400)
+  assert.equal((await send({ id, text: 'hi' }, '00000000-0000-4000-8000-0000000000ff')).status, 404)
+  const stale = await ask('POST', `/api/chats/${ID}/answer`, { cookie, ...post() }, JSON.stringify({ ask: 'gone', choice: 'allow' }))
+  assert.equal(stale.status, 409)
+  assert.match(stale.body, /already answered/)
 })

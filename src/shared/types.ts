@@ -9,6 +9,8 @@ export type Chat = {
   path: string
   at: number
   state: ChatState
+  // A message from the phone is running, rather than a session on the PC.
+  isPhone: boolean
 }
 
 // `at` is the byte offset of the transcript line an item came from. With `n`,
@@ -19,8 +21,8 @@ export type DiffLine = { kind: 'add' | 'del' | 'same' | 'gap'; text: string }
 
 export type Item = Base &
   (
-    | { k: 'user'; text: string; images: number }
-    | { k: 'text'; text: string }
+    | { k: 'user'; id?: string; text: string; images: number }
+    | { k: 'text'; id?: string; text: string }
     | { k: 'tool'; id: string; name: string; label: string; detail: string; cut: boolean; diff?: DiffLine[]; path?: string }
     | { k: 'result'; id: string; text: string; cut: boolean; error: boolean; diff?: DiffLine[] }
     | { k: 'note'; text: string }
@@ -32,3 +34,47 @@ export type Cut = { after: number; before: number }
 export type Page = { items: Item[]; cuts: Cut[]; start: number; end: number; more: boolean }
 
 export type Append = { chat: string; items: Item[]; cuts: Cut[]; end: number }
+
+export type Question = { question: string; header: string; multi: boolean; options: { label: string; description: string }[] }
+
+// Something Claude may not go on without.
+export type Ask = { id: string } & (
+  | {
+      kind: 'tool'
+      title: string
+      // What Claude says it is for. Its own words, not a fact.
+      purpose: string
+      // The exact command or input, never shortened.
+      detail: string
+      notes: string[]
+      diff?: DiffLine[]
+      hidden: number
+      // What "Allow for this run" would cover; without it there is no such choice.
+      scope?: string
+      isRisky: boolean
+    }
+  | { kind: 'question'; questions: Question[] }
+  | { kind: 'plan'; plan: string }
+)
+
+export type Choice = 'allow' | 'run' | 'deny'
+
+// Text still being written. `id` arrives when it is whole, and names the
+// transcript item that takes its place.
+export type Partial = { key: string; id?: string; text: string }
+
+export type Sent = { id: string; text: string; isHeld: boolean }
+
+export type RunView = {
+  state: 'working' | 'waiting' | 'stopping' | 'failed'
+  messages: Sent[]
+  partials: Partial[]
+  asks: Ask[]
+  error?: string
+  // Messages Claude never got.
+  unsent: string[]
+}
+
+export type RunChange = { chat: string; run: RunView | null }
+
+export type Delta = { chat: string; key: string; text: string }

@@ -7,12 +7,15 @@ import { gzipSync } from 'node:zlib'
 import type { Auth } from './auth'
 import type { ChatIndex } from './chats'
 import type { Live } from './live'
+import { RunRefusal } from './runs'
+import type { Runs } from './runs'
 import { readLine, readPage } from './transcript'
 
 export type Options = {
   auth: Auth
   index: ChatIndex
   live: Live
+  runs: Runs
   webDir: string
   port: number
   // The address the phone uses, such as https://my-pc.tailnet.ts.net.
@@ -20,6 +23,8 @@ export type Options = {
 }
 
 const COOKIE = 'claude_phone'
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const MAX_MESSAGE = 100_000
 const YEAR = 365 * 24 * 3600
 
 const TYPES: Record<string, string> = {
@@ -55,7 +60,7 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
   const parts: Buffer[] = []
   for await (const part of req as AsyncIterable<Buffer>) {
     size += part.length
-    if (size > 64 * 1024) throw new Refusal(413, 'Too large.')
+    if (size > 512 * 1024) throw new Refusal(413, 'Too large.')
     parts.push(part)
   }
   try {
@@ -67,7 +72,7 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
   throw new Refusal(400, 'Not valid JSON.')
 }
 
-export function createHelper({ auth, index, live, webDir, port, publicUrl }: Options) {
+export function createHelper({ auth, index, live, runs, webDir, port, publicUrl }: Options) {
   const publicHost = publicUrl ? new URL(publicUrl).host : undefined
   const origins = new Map<string, string>([
     [`localhost:${port}`, `http://localhost:${port}`],
@@ -136,7 +141,27 @@ export function createHelper({ auth, index, live, webDir, port, publicUrl }: Opt
       json(req, res, 200, { ok: true })
       return
     }
-    if (!isRead) throw new Refusal(404, 'Not found.')
+    if (!isRead) {
+      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|stop|answer)$/.exec(url.pathname) ?? []
+      if (req.method !== 'POST' || !chat || !act) throw new Refusal(404, 'Not found.')
+      const body = await readBody(req)
+      if (!index.pathOf(chat)) await index.refresh()
+      if (!index.pathOf(chat)) throw new Refusal(404, 'This chat is no longer on the PC.')
+      if (act === 'send') {
+        const { id, text } = body
+        if (typeof id !== 'string' || !UUID.test(id)) throw new Refusal(400, 'Bad message id.')
+        if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_MESSAGE) throw new Refusal(400, 'The message is empty or too long.')
+        await runs.send(chat, id, text)
+      } else if (act === 'stop') {
+        await runs.stop(chat)
+      } else {
+        const { ask, choice, note, answers } = body
+        if (choice !== 'allow' && choice !== 'run' && choice !== 'deny') throw new Refusal(400, 'Bad choice.')
+        runs.answer(chat, String(ask), choice, typeof note === 'string' ? note.slice(0, 20_000) : '', answers && typeof answers === 'object' ? (answers as Record<string, unknown>) : {})
+      }
+      json(req, res, 200, { ok: true })
+      return
+    }
 
     if (url.pathname === '/api/devices') {
       json(req, res, 200, { devices: auth.list(), current: device.id })
@@ -175,7 +200,8 @@ export function createHelper({ auth, index, live, webDir, port, publicUrl }: Opt
   }
 
   return createServer((req, res) => {
-    handle(req, res).catch((e: unknown) => {
+    handle(req, res).catch((thrown: unknown) => {
+      const e = thrown instanceof RunRefusal ? new Refusal(409, thrown.message) : thrown
       if (!(e instanceof Refusal)) console.error(`Request failed: ${(e as Error).message}`)
       if (res.headersSent) res.end()
       else json(req, res, e instanceof Refusal ? e.status : 500, { error: e instanceof Refusal ? e.message : 'Something went wrong on the PC.' })

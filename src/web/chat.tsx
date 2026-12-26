@@ -1,9 +1,11 @@
 import { memo } from 'preact/compat'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import type { Append, Chat, Cut, DiffLine, Item } from '../shared/types'
+import type { Append, Chat, Cut, Delta, DiffLine, Item, RunView } from '../shared/types'
 import { ApiError, loadLine, loadPage } from './api'
 import type { Connection } from './api'
+import { Composer } from './composer'
 import { Markdown } from './markdown'
+import { AskSheet } from './sheet'
 import { summarize, toRows } from './rows'
 import type { Call, Row } from './rows'
 
@@ -15,7 +17,7 @@ const Chevron = ({ isOpen }: { isOpen: boolean }) => (
   <svg class={isOpen ? 'chev up' : 'chev'} viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5" /></svg>
 )
 
-function Diff({ lines }: { lines: DiffLine[] }) {
+export function Diff({ lines }: { lines: DiffLine[] }) {
   const mark = { add: '+', del: '−', same: '', gap: '' }
   const said = { add: 'Added: ', del: 'Removed: ', same: '', gap: '' }
   return (
@@ -134,7 +136,7 @@ function RowView({ chat, row }: { chat: string; row: Row }) {
 
 type Data = { items: Item[]; cuts: Cut[]; start: number; more: boolean }
 
-export type ChatHooks = { append?: (a: Append) => void; reset?: () => void }
+export type ChatHooks = { append?: (a: Append) => void; reset?: () => void; run?: (run: RunView | null) => void; delta?: (d: Delta) => void }
 
 export function ChatView({ id, chat, isOnline, connection, hooks }: {
   id: string
@@ -145,6 +147,7 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
 }) {
   const [data, setData] = useState<Data>()
   const [error, setError] = useState<string>()
+  const [run, setRun] = useState<RunView | null>(null)
   const [older, setOlder] = useState<'idle' | 'busy' | 'failed'>('idle')
   const [isAtEnd, setAtEnd] = useState(true)
   const [hasNew, setHasNew] = useState(false)
@@ -193,9 +196,18 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
       })
     }
     hooks.reset = () => void load()
+    hooks.run = setRun
+    hooks.delta = d => {
+      if (!atEnd.current) setHasNew(true)
+      setRun(r => {
+        if (!r) return r
+        const isKnown = r.partials.some(p => p.key === d.key)
+        return { ...r, partials: isKnown ? r.partials.map(p => (p.key === d.key ? { ...p, text: p.text + d.text } : p)) : [...r.partials, { key: d.key, text: d.text }] }
+      })
+    }
     void load()
     return () => {
-      hooks.append = hooks.reset = undefined
+      hooks.append = hooks.reset = hooks.run = hooks.delta = undefined
       connection.follow(undefined)
     }
   }, [id])
@@ -231,6 +243,9 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
     // A page can hold little to show; go on until the screen is full.
     if (data.more && el.scrollTop < 800) void loadOlder()
   }, [data])
+  useLayoutEffect(() => {
+    if (atEnd.current) toEnd()
+  }, [run])
 
   // Text settling in, a fold opening or the keyboard must not lose the end.
   useEffect(() => {
@@ -242,7 +257,8 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
   }, [data === undefined])
 
   const onScroll = () => {
-    const el = scroller.current!
+    const el = scroller.current
+    if (!el) return
     const now = el.scrollHeight - el.scrollTop - el.clientHeight < 60
     atEnd.current = now
     if (now !== isAtEnd) setAtEnd(now)
@@ -251,7 +267,13 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
   }
 
   const rows = useMemo(() => (data ? toRows(data.items, data.cuts) : []), [data])
-  const state = chat?.state ?? 'closed'
+  // A session on the PC, as opposed to a message from here.
+  const state = chat && !chat.isPhone ? chat.state : 'closed'
+  const shownIds = useMemo(() => new Set(data?.items.map(i => ('id' in i ? i.id : undefined))), [data])
+  const isRunning = run !== null && run.state !== 'failed'
+  // What the transcript shows already takes the place of these.
+  const partials = run?.partials.filter(p => p.text.trim() !== '' && !(p.id && shownIds.has(p.id))) ?? []
+  const messages = run?.messages.filter(m => !shownIds.has(m.id)) ?? []
   // Claude Code runs calls in order, so it asks about the first unanswered one.
   const asked = useMemo(() => {
     if (state !== 'waiting' || !data) return undefined
@@ -277,7 +299,11 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
             {older === 'failed' && <button class="quiet" onClick={() => void loadOlder(true)}>Couldn't load older messages. Try again</button>}
             {data.more && older !== 'failed' && <p class="note">Loading older messages</p>}
             {rows.map(row => <RowView key={row.key} chat={id} row={row} />)}
-            {!data.more && rows.length === 0 && <p class="hint">Nothing has been said in this chat yet.</p>}
+            {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine">{m.text}</div>)}
+            {partials.map(p => <Markdown key={p.key} text={p.text} />)}
+            {isRunning && <p class="sub"><span class="pulse" aria-hidden="true" />{run.state === 'stopping' ? 'Stopping' : run.state === 'waiting' ? 'Waiting for your answer' : 'Working'}</p>}
+            {messages.filter(m => m.isHeld).map(m => <div key={m.id} class="mine held">{m.text}<span class="sub">Goes next</span></div>)}
+            {!data.more && rows.length === 0 && !isRunning && <p class="hint">Nothing has been said in this chat yet.</p>}
           </div>
         )}
       </main>
@@ -287,13 +313,17 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
       {state !== 'closed' && (
         <div class={`status ${state}`} role="status">
           {state === 'working' && <p><span class="pulse" aria-hidden="true" />Working on your PC</p>}
-          {state === 'open' && <p>Open on your PC</p>}
+          {state === 'open' && <p>Open on your PC. Close it there to go on from here.</p>}
           {state === 'waiting' && <>
             <p class="needs">Claude needs your answer on the PC</p>
             {asked?.k === 'tool' && <><p class="sub">{asked.label}</p>{asked.detail && <pre tabIndex={0}><code>{asked.detail}</code></pre>}</>}
           </>}
         </div>
       )}
+      {data && chat && state === 'closed' && (
+        <Composer key={id} chat={id} run={run} shownIds={shownIds} isOnline={isOnline} onSent={() => { atEnd.current = true; toEnd() }} />
+      )}
+      {run?.asks[0] && <AskSheet key={run.asks[0].id} chat={id} folder={chat?.folder ?? ''} ask={run.asks[0]} left={run.asks.length - 1} />}
     </>
   )
 }

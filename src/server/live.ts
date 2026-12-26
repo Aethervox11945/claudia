@@ -1,7 +1,8 @@
 import type { ServerResponse } from 'node:http'
 
-import type { Append, Chat } from '../shared/types'
+import type { Append, Chat, Delta, RunChange } from '../shared/types'
 import type { ChatIndex } from './chats'
+import type { Runs } from './runs'
 import { Follower } from './transcript'
 
 const LIST_EVERY = 1500
@@ -15,7 +16,25 @@ export class Live {
   private clients = new Set<Client>()
   private timers: NodeJS.Timeout[] = []
 
-  constructor(private readonly index: ChatIndex) {}
+  constructor(private readonly index: ChatIndex, private readonly runs: Runs) {
+    runs.events = {
+      changed: chat => {
+        const change: RunChange = { chat, run: this.runs.view(chat) }
+        for (const c of this.clients) if (c.chat === chat) this.send(c, 'run', change)
+        if (this.clients.size > 0) void this.tickList()
+      },
+      delta: (chat, key, text) => {
+        const delta: Delta = { chat, key, text }
+        for (const c of this.clients) if (c.chat === chat) this.send(c, 'delta', delta)
+      },
+      ending: async chat => {
+        await Promise.all([...this.clients].filter(c => c.chat === chat).map(async c => {
+          while (c.isReading) await new Promise(done => setTimeout(done, 10))
+          await this.tickChat(c)
+        }))
+      },
+    }
+  }
 
   get watching() {
     return this.clients.size
@@ -41,6 +60,8 @@ export class Live {
       ]
     }
     await this.tickChat(client)
+    // After the transcript, so nothing shows twice.
+    if (client.chat) this.send(client, 'run', { chat: client.chat, run: this.runs.view(client.chat) } satisfies RunChange)
   }
 
   dropDevice(device: string) {

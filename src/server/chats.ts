@@ -45,7 +45,11 @@ const RANK: Record<ChatState, number> = { waiting: 3, working: 2, open: 1, close
 
 const stateOf = (r: Running): ChatState => (r.status === 'waiting' ? 'waiting' : r.status === 'busy' ? 'working' : 'open')
 
+// What the phone's own runs tell the list.
+export type PhoneRuns = { stateOf(id: string): ChatState | undefined; isOurs(pid: number): boolean }
+
 export class ChatIndex {
+  phone: PhoneRuns | undefined
   private known = new Map<string, Known>()
   private chats = new Map<string, Chat>()
   private loading: Promise<Chat[]> | undefined
@@ -108,6 +112,7 @@ export class ChatIndex {
 
     const states = new Map<string, ChatState>()
     for (const r of await readRunning()) {
+      if (this.phone?.isOurs(r.pid)) continue
       const state = stateOf(r)
       const other = states.get(r.sessionId)
       if (!other || RANK[other] < RANK[state]) states.set(r.sessionId, state)
@@ -118,13 +123,15 @@ export class ChatIndex {
       // Without a title there is no conversation in it, only bookkeeping.
       if (!info) continue
       const path = info.cwd ?? ''
+      const phone = this.phone?.stateOf(id)
       this.chats.set(id, {
         id,
         title: (info.customTitle ?? info.summary).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled chat',
         folder: basename(path.replace(/[\\/]+$/, '')) || path,
         path,
         at: Math.round(info.lastModified || mtime),
-        state: states.get(id) ?? 'closed',
+        state: phone ?? states.get(id) ?? 'closed',
+        isPhone: phone !== undefined,
       })
     }
 

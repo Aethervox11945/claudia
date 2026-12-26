@@ -28,14 +28,15 @@ export function List({ chats, isOnline }: { chats: Map<string, Chat> | undefined
     return () => clearInterval(timer)
   }, [])
 
-  const { open, recent, total } = useMemo(() => {
+  const { phone, open, recent, total } = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     const all = [...(chats?.values() ?? [])].filter(c => {
       const text = `${c.title} ${c.path}`.toLowerCase()
       return words.every(word => text.includes(word))
     })
     return {
-      open: all.filter(c => c.state !== 'closed').sort((a, b) => ORDER[a.state] - ORDER[b.state] || b.at - a.at),
+      phone: all.filter(c => c.isPhone).sort((a, b) => ORDER[a.state] - ORDER[b.state] || b.at - a.at),
+      open: all.filter(c => c.state !== 'closed' && !c.isPhone).sort((a, b) => ORDER[a.state] - ORDER[b.state] || b.at - a.at),
       recent: all.filter(c => c.state === 'closed').sort((a, b) => b.at - a.at),
       total: all.length,
     }
@@ -58,6 +59,7 @@ export function List({ chats, isOnline }: { chats: Map<string, Chat> | undefined
         {!chats && isOnline && <p class="hint late">Loading your chats</p>}
         {chats && chats.size === 0 && <p class="hint">No chats yet. Start Claude Code on your PC and the chat shows up here.</p>}
         {chats && chats.size > 0 && total === 0 && <p class="hint">No chat matches “{query.trim()}”.</p>}
+        {phone.length > 0 && <section><h2>From your phone</h2>{phone.map(c => <ChatRow key={c.id} chat={c} />)}</section>}
         {open.length > 0 && <section><h2>Open on PC</h2>{open.map(c => <ChatRow key={c.id} chat={c} />)}</section>}
         {recent.length > 0 && <section><h2>Recent</h2>{recent.slice(0, shown).map(c => <ChatRow key={c.id} chat={c} />)}</section>}
         <div ref={end} />

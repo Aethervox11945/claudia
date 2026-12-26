@@ -7,6 +7,7 @@ import { Auth } from './auth'
 import { ChatIndex, configDir } from './chats'
 import { createHelper } from './http'
 import { Live } from './live'
+import { Runs } from './runs'
 
 const { values } = parseArgs({ options: { port: { type: 'string', default: '4517' }, url: { type: 'string' } } })
 const port = Number(values.port)
@@ -15,9 +16,10 @@ if (values.url && new URL(values.url).protocol !== 'https:') throw new Error('--
 
 const auth = new Auth(join(configDir(), 'claude-phone', 'devices.json'))
 const index = new ChatIndex()
-const live = new Live(index)
+const runs = new Runs(index)
+const live = new Live(index, runs)
 const webDir = join(dirname(fileURLToPath(import.meta.url)), 'web')
-const server = createHelper({ auth, index, live, webDir, port, publicUrl: values.url })
+const server = createHelper({ auth, index, live, runs, webDir, port, publicUrl: values.url })
 
 function showCode() {
   const code = auth.newCode()
@@ -43,6 +45,7 @@ server.listen(port, '127.0.0.1', () => {
 })
 
 function quit() {
+  runs.close()
   live.close()
   server.close()
   process.exit(0)

@@ -1,4 +1,4 @@
-import type { Append, Chat, Item, Page } from '../shared/types'
+import type { Append, Chat, Choice, Delta, Item, Page, RunChange } from '../shared/types'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -14,14 +14,20 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+const post = (path: string, body: object) =>
+  call<unknown>(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-claude-phone': '1' }, body: JSON.stringify(body) })
+
 export const checkPaired = () => call<unknown>('/api/devices')
 
 export const pair = (code: string, name: string) =>
-  call<unknown>('/api/pair', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-claude-phone': '1' },
-    body: JSON.stringify({ code, name }),
-  })
+  post('/api/pair', { code, name })
+
+export const sendMessage = (chat: string, id: string, text: string) => post(`/api/chats/${chat}/send`, { id, text })
+
+export const stopRun = (chat: string) => post(`/api/chats/${chat}/stop`, {})
+
+export const answerAsk = (chat: string, answer: { ask: string; choice: Choice; note?: string; answers?: Record<string, string> }) =>
+  post(`/api/chats/${chat}/answer`, answer)
 
 export const loadPage = (chat: string, before?: number) =>
   call<Page>(`/api/chats/${chat}/messages${before === undefined ? '' : `?before=${before}`}`)
@@ -32,6 +38,8 @@ export type Handlers = {
   chats(change: { full: boolean; changed: Chat[]; gone: string[] }): void
   append(append: Append): void
   reset(chat: string): void
+  run(change: RunChange): void
+  delta(delta: Delta): void
   online(isOnline: boolean): void
   unpaired(): void
 }
@@ -93,6 +101,8 @@ export class Connection {
       this.from = data.end
       this.on.append(data)
     })
+    listen('run', (data: RunChange) => data.chat === this.chat && this.on.run(data))
+    listen('delta', (data: Delta) => data.chat === this.chat && this.on.delta(data))
     listen('reset', data => this.on.reset(data.chat))
     source.onerror = () => {
       if (this.source !== source) return

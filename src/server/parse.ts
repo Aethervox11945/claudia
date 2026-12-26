@@ -13,13 +13,13 @@ const SHOWN = /^\{"(?:parentUuid|type":"(?:user|assistant|system|attachment)")/
 
 export const isWorthParsing = (line: Buffer) => SHOWN.test(line.toString('latin1', 0, 40))
 
-export type Row = { at: number; uuid?: string; items: Item[]; promptParent?: string }
+export type Row = { at: number; uuid?: string; items: Item[]; promptParent?: string; model?: string; effort?: string; mode?: string }
 
-type Json = Record<string, any>
+export type Json = Record<string, any>
 
 const clip = (text: string, max: number) => (text.length > max ? { text: text.slice(0, max), cut: true } : { text, cut: false })
 
-const base = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
+export const base = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
 
 export function cleanPrompt(text: string): string {
   const command = /<command-name>([^<]*)<\/command-name>/.exec(text)
@@ -54,7 +54,7 @@ const allLines = (text: unknown, kind: 'add' | 'del'): DiffLine[] =>
   typeof text === 'string' && text !== '' ? text.replace(/\n$/, '').split('\n').map(line => ({ kind, text: line })) : []
 
 // What an edit asks for, until its result brings the real patch.
-function inputDiff(name: string, input: Json): DiffLine[] | undefined {
+export function inputDiff(name: string, input: Json): DiffLine[] | undefined {
   const edits: Json[] = name === 'MultiEdit' && Array.isArray(input.edits) ? input.edits : [input]
   if (name === 'Write') return allLines(input.content, 'add')
   if (name === 'Edit' || name === 'MultiEdit') return edits.flatMap(e => [...allLines(e.old_string, 'del'), ...allLines(e.new_string, 'add')])
@@ -94,6 +94,8 @@ function describeTool(name: string, input: Json): { label: string; detail: strin
           .map((q: Json) => [q?.question, ...(Array.isArray(q?.options) ? q.options.map((o: Json) => `- ${o?.label}`) : [])].join('\n'))
           .join('\n\n'),
       }
+    case 'EnterPlanMode':
+      return { label: 'Started planning', detail: '' }
     case 'ExitPlanMode':
       return { label: 'Proposed a plan', detail: String(input.plan ?? '') }
     default: {
@@ -133,7 +135,7 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
   const addPrompt = (text: string, images: number) => {
     const clean = cleanPrompt(text)
     if (/^\[Request interrupted by user/.test(clean)) note('Stopped')
-    else if (clean !== '' || images > 0) row.items.push({ ...place(), k: 'user', text: clip(clean, MAX_TEXT).text, images })
+    else if (clean !== '' || images > 0) row.items.push({ ...place(), k: 'user', id: row.uuid, text: clip(clean, MAX_TEXT).text, images })
   }
 
   if (j.type === 'system') {
@@ -154,6 +156,7 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
 
   const content = j.message?.content
   if (j.type === 'user') {
+    if (typeof j.permissionMode === 'string') row.mode = j.permissionMode
     const blocks: Json[] = Array.isArray(content) ? content : [{ type: 'text', text: content }]
     const results = blocks.filter(b => b?.type === 'tool_result')
     for (const b of results) {
@@ -175,9 +178,14 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
   }
 
   if (j.type === 'assistant' && Array.isArray(content)) {
+    const model = j.requestedModel ?? j.message.model
+    if (typeof model === 'string' && model.startsWith('claude-')) row.model = model
+    if (typeof j.effort === 'string') row.effort = j.effort
+    // Claude Code's own filler after a stopped turn.
+    if (j.message.model === '<synthetic>' && content[0]?.text === 'No response requested.') return row
     for (const b of content as Json[]) {
       if (b?.type === 'text' && typeof b.text === 'string' && b.text.trim() !== '') {
-        row.items.push({ ...place(), k: 'text', text: clip(b.text, MAX_TEXT).text })
+        row.items.push({ ...place(), k: 'text', id: row.uuid, text: clip(b.text, MAX_TEXT).text })
       } else if (b?.type === 'tool_use') {
         const input: Json = b.input ?? {}
         const { label, detail, path } = describeTool(String(b.name), input)

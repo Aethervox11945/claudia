@@ -65,6 +65,8 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
     }),
     append: a => hooks.append?.(a),
     reset: () => hooks.reset?.(),
+    run: c => hooks.run?.(c.run),
+    delta: d => hooks.delta?.(d),
     online: setOnline,
     unpaired: onUnpaired,
   }))
@@ -113,10 +115,16 @@ function App() {
 }
 
 // iOS lays the keyboard over the page; this keeps the bottom bar above it.
-const fit = () => document.documentElement.style.setProperty('--height', `${visualViewport!.height}px`)
+const fit = () => {
+  const { style, dataset } = document.documentElement
+  style.setProperty('--height', `${visualViewport!.height}px`)
+  style.setProperty('--top', `${visualViewport!.offsetTop}px`)
+  dataset.keyboard = String(innerHeight - visualViewport!.height > 120)
+}
 if (window.visualViewport) {
   fit()
   visualViewport!.addEventListener('resize', fit)
+  visualViewport!.addEventListener('scroll', fit)
 }
 
 render(<App />, document.getElementById('app')!)
