@@ -2,7 +2,7 @@ import { marked } from 'marked'
 import type { Token, Tokens } from 'marked'
 import type { ComponentChildren } from 'preact'
 import { memo } from 'preact/compat'
-import { Code } from './copy'
+import { Code, Snippet } from './copy'
 
 // Markdown becomes elements, never HTML text, so nothing in a chat can add
 // markup or scripts to the page. Raw HTML shows as the text it is.
@@ -23,7 +23,7 @@ function one(token: Token): ComponentChildren {
     case 'strong': return <strong>{inline(token.tokens)}</strong>
     case 'em': return <em>{inline(token.tokens)}</em>
     case 'del': return <del>{inline(token.tokens)}</del>
-    case 'codespan': return <code>{token.text}</code>
+    case 'codespan': return <Snippet text={token.text} />
     case 'br': return <br />
     case 'link': return <Link href={token.href}>{inline(token.tokens)}</Link>
     case 'image': return <Link href={token.href}>{token.text || 'Image'}</Link>

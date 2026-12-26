@@ -57,10 +57,27 @@ export function Code({ text, look, isPart = false }: { text: string; look?: stri
   const { run, isCopied, sheet } = useCopy(text, 2000)
   return (
     <div class="code">
+      <button class="copy" onClick={() => void run()}><Icon isCopied={isCopied} /><span aria-live="polite">{isCopied ? 'Copied' : isPart ? 'Copy the part shown' : 'Copy'}</span></button>
       <pre tabIndex={0} class={look}><code>{text}</code></pre>
-      <button class="copy" aria-label={isCopied ? 'Copied' : isPart ? 'Copy the part shown' : 'Copy'} onClick={() => void run()}><Icon isCopied={isCopied} /></button>
       {sheet}
     </div>
+  )
+}
+
+// A name or command within a sentence: a tap on it copies it.
+export function Snippet({ text }: { text: string }) {
+  const { run, isCopied, sheet } = useCopy(text, 1500)
+  const onTap = (e: Event) => {
+    // In a link the tap opens the link, and selecting by hand is no tap.
+    if ((e.currentTarget as Element).closest('a') || getSelection()?.isCollapsed === false) return
+    void run()
+  }
+  return (
+    <>
+      <code class={isCopied ? 'tap done' : 'tap'} role="button" tabIndex={0} title="Copy" onClick={onTap} onKeyDown={e => { if (e.key === 'Enter') onTap(e) }}>{text}</code>
+      {isCopied && <span class="sr" role="status">Copied</span>}
+      {sheet}
+    </>
   )
 }
 
