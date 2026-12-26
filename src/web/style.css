@@ -43,8 +43,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 .chat-row time { flex: none; font-size: 14px; color: var(--muted); }
 .title { flex: 1; min-width: 0; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-row .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bar { padding: 10px 16px calc(env(safe-area-inset-bottom) + 12px); }
-.search { display: flex; align-items: center; height: 48px; padding: 0 14px; gap: 10px; border-radius: 14px; background: var(--soft); color: var(--muted); }
+.bar { display: flex; gap: 8px; padding: 10px 16px calc(env(safe-area-inset-bottom) + 12px); }
+.search { flex: 1; min-width: 0; display: flex; align-items: center; height: 48px; padding: 0 14px; gap: 10px; border-radius: 14px; background: var(--soft); color: var(--muted); }
 .search svg { flex: none; width: 20px; }
 .search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); outline: none; -webkit-appearance: none; appearance: none; }
 .search:focus-within { outline: 2px solid var(--accent); }
@@ -192,3 +192,16 @@ legend { padding: 0 0 6px; font-weight: 600; overflow-wrap: anywhere; }
 .status .button { width: 100%; margin-top: 12px; font-size: 16px; }
 .warning { color: var(--bad); font-weight: 600; }
 .sheet .danger { background: var(--bad); color: var(--bg); }
+
+/* Accounts */
+.person { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 14px; background: var(--soft); color: var(--muted); }
+.person svg { width: 22px; }
+.accounts { padding: 18px var(--edge) calc(env(safe-area-inset-bottom) + 28px); }
+.accounts > * + * { margin-top: 14px; }
+.accounts > p:empty { display: none; }
+.accounts ul { margin: 14px 0 0; padding: 0; list-style: none; }
+.accounts li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 12px 0; }
+.accounts li + li { border-top: 1px solid var(--line); }
+.accounts li > div { min-width: 0; }
+.who { font-weight: 550; overflow-wrap: anywhere; }
+.accounts li .button, .accounts li .needs { flex: none; }

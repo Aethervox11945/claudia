@@ -6,6 +6,8 @@ import { gzipSync } from 'node:zlib'
 
 import type { Auth } from './auth'
 import type { ChatIndex } from './chats'
+import { AccountError } from './accounts'
+import type { Accounts } from './accounts'
 import type { Live } from './live'
 import { RunRefusal } from './runs'
 import type { Runs } from './runs'
@@ -16,6 +18,7 @@ export type Options = {
   index: ChatIndex
   live: Live
   runs: Runs
+  accounts: Accounts
   webDir: string
   port: number
   // The address the phone uses, such as https://my-pc.tailnet.ts.net.
@@ -72,7 +75,7 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
   throw new Refusal(400, 'Not valid JSON.')
 }
 
-export function createHelper({ auth, index, live, runs, webDir, port, publicUrl }: Options) {
+export function createHelper({ auth, index, live, runs, accounts, webDir, port, publicUrl }: Options) {
   const publicHost = publicUrl ? new URL(publicUrl).host : undefined
   const origins = new Map<string, string>([
     [`localhost:${port}`, `http://localhost:${port}`],
@@ -141,6 +144,12 @@ export function createHelper({ auth, index, live, runs, webDir, port, publicUrl 
       json(req, res, 200, { ok: true })
       return
     }
+    if (req.method === 'POST' && url.pathname === '/api/accounts/switch') {
+      const { id } = await readBody(req)
+      await runs.whileIdle(() => accounts.switchTo(String(id)))
+      json(req, res, 200, { ok: true })
+      return
+    }
     if (!isRead) {
       const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|stop|answer|take)$/.exec(url.pathname) ?? []
       if (req.method !== 'POST' || !chat || !act) throw new Refusal(404, 'Not found.')
@@ -162,6 +171,11 @@ export function createHelper({ auth, index, live, runs, webDir, port, publicUrl 
         runs.answer(chat, String(ask), choice, typeof note === 'string' ? note.slice(0, 20_000) : '', answers && typeof answers === 'object' ? (answers as Record<string, unknown>) : {})
       }
       json(req, res, 200, { ok: true })
+      return
+    }
+
+    if (url.pathname === '/api/accounts') {
+      json(req, res, 200, { accounts: await accounts.list() })
       return
     }
 
@@ -203,7 +217,7 @@ export function createHelper({ auth, index, live, runs, webDir, port, publicUrl 
 
   return createServer((req, res) => {
     handle(req, res).catch((thrown: unknown) => {
-      const e = thrown instanceof RunRefusal ? new Refusal(409, thrown.message) : thrown
+      const e = thrown instanceof RunRefusal || thrown instanceof AccountError ? new Refusal(409, thrown.message) : thrown
       if (!(e instanceof Refusal)) console.error(`Request failed: ${(e as Error).message}`)
       if (res.headersSent) res.end()
       else json(req, res, e instanceof Refusal ? e.status : 500, { error: e instanceof Refusal ? e.message : 'Something went wrong on the PC.' })

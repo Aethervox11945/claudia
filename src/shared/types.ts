@@ -78,3 +78,14 @@ export type RunView = {
 export type RunChange = { chat: string; run: RunView | null }
 
 export type Delta = { chat: string; key: string; text: string }
+
+export type Account = {
+  id: string
+  name: string
+  // Only where the name isn't the address already.
+  email?: string
+  org?: string
+  plan?: string
+  // `app-only`: saved for the Claude app, with no CLI login to switch to.
+  state: 'current' | 'saved' | 'expired' | 'app-only'
+}

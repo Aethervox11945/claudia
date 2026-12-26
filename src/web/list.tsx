@@ -70,6 +70,9 @@ export function List({ chats, isOnline }: { chats: Map<string, Chat> | undefined
           <input type="search" placeholder="Search chats" aria-label="Search chats by title or folder" autocomplete="off" enterkeyhint="search"
             value={query} onInput={e => { setQuery(e.currentTarget.value); setShown(PAGE) }} />
         </label>
+        <a class="person" href="#/accounts" aria-label="Accounts">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="7" r="3.25" /><path d="M3.75 16.5c.8-3 3.2-4.5 6.25-4.5s5.45 1.5 6.25 4.5" /></svg>
+        </a>
       </div>
     </>
   )

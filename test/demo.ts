@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import { Auth } from '../src/server/auth'
 import { ChatIndex } from '../src/server/chats'
+import { Accounts } from '../src/server/accounts'
 import { createHelper } from '../src/server/http'
 import { Live } from '../src/server/live'
 import { Runs } from '../src/server/runs'
@@ -122,11 +123,31 @@ const api = await startMockApi(body => {
 })
 
 process.env.CLAUDE_CONFIG_DIR = config
+
+// Made-up logins, which open nothing.
+const store = join(config, 'account-switcher')
+const people = [
+  { id: '11111111-1111-4111-8111-111111111111', email: 'sam@example.com', orgName: 'Personal', plan: 'max' },
+  { id: '22222222-2222-4222-8222-222222222222', email: 'sam.rivera@studio.example', orgName: 'Rivera Studio', plan: 'team' },
+  { id: '33333333-3333-4333-8333-333333333333', email: 'old@example.com', orgName: 'Old account', plan: 'pro', isExpired: true },
+]
+mkdirSync(join(store, 'cli'), { recursive: true })
+writeFileSync(join(store, 'accounts.json'), JSON.stringify({ accounts: { ...Object.fromEntries(people.map(p => [p.id, { email: p.email, orgName: p.orgName }])), '44444444-4444-4444-8444-444444444444': { email: 'app@example.com' } } }))
+writeFileSync(join(store, 'labels.json'), JSON.stringify({ [people[1]!.id]: 'Work' }))
+for (const p of people) {
+  const claudeAiOauth = { accessToken: `a-${p.id}`, refreshToken: `r-${p.id}`, expiresAt: Date.now() + 1e8, refreshTokenExpiresAt: Date.now() + (p.isExpired ? -1 : 1e9), subscriptionType: p.plan }
+  const oauthAccount = { accountUuid: p.id, emailAddress: p.email, organizationName: p.orgName }
+  writeFileSync(join(store, 'cli', `${p.id}.json`), JSON.stringify({ claudeAiOauth, oauthAccount, savedAt: Date.now() }))
+  if (p === people[0]) {
+    writeFileSync(join(config, '.credentials.json'), JSON.stringify({ claudeAiOauth }))
+    writeFileSync(join(config, '.claude.json'), JSON.stringify({ oauthAccount }))
+  }
+}
 const port = 4518
 const auth = new Auth(join(config, 'claude-phone', 'devices.json'))
 const index = new ChatIndex()
 const runs = new Runs(index, () => isolatedEnv(config, api.url), () => true)
-createHelper({ auth, index, runs, live: new Live(index, runs), webDir: 'dist/web', port }).listen(port, '127.0.0.1', () => {
+createHelper({ auth, index, runs, accounts: new Accounts(async () => undefined), live: new Live(index, runs), webDir: 'dist/web', port }).listen(port, '127.0.0.1', () => {
   console.log(`Demo with made-up chats: http://localhost:${port}/#pair=${auth.newCode()}`)
   console.log('Press Ctrl+C to stop.')
 })

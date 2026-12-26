@@ -5,6 +5,7 @@ import qrcode from 'qrcode-generator'
 
 import { Auth } from './auth'
 import { ChatIndex, configDir } from './chats'
+import { Accounts } from './accounts'
 import { createHelper } from './http'
 import { Live } from './live'
 import { Runs } from './runs'
@@ -19,7 +20,7 @@ const index = new ChatIndex()
 const runs = new Runs(index)
 const live = new Live(index, runs)
 const webDir = join(dirname(fileURLToPath(import.meta.url)), 'web')
-const server = createHelper({ auth, index, live, runs, webDir, port, publicUrl: values.url })
+const server = createHelper({ auth, index, live, runs, accounts: new Accounts(), webDir, port, publicUrl: values.url })
 
 function showCode() {
   const code = auth.newCode()

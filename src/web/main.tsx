@@ -1,10 +1,14 @@
 import { render } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Chat } from '../shared/types'
+import { Accounts } from './accounts'
 import { ApiError, checkPaired, Connection, pair } from './api'
 import { ChatView } from './chat'
 import type { ChatHooks } from './chat'
 import { List } from './list'
+
+const ACCOUNTS = 'accounts'
+const screenInUrl = () => (location.hash === '#/accounts' ? ACCOUNTS : chatInUrl())
 
 const chatInUrl = () => /^#\/chat\/([\w-]+)$/.exec(location.hash)?.[1]
 
@@ -54,7 +58,7 @@ function Pair({ code: scanned, onPaired }: { code: string | undefined; onPaired:
 function Main({ onUnpaired }: { onUnpaired: () => void }) {
   const [chats, setChats] = useState<Map<string, Chat>>()
   const [isOnline, setOnline] = useState(true)
-  const [open, setOpen] = useState(chatInUrl)
+  const [open, setOpen] = useState(screenInUrl)
   const hooks = useRef<ChatHooks>({}).current
   const [connection] = useState(() => new Connection({
     chats: ({ full, changed, gone }) => setChats(old => {
@@ -73,13 +77,13 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
 
   useEffect(() => {
     const onHash = () => {
-      const id = chatInUrl()
-      // Lets the back arrow undo the tap that opened the chat.
+      const id = screenInUrl()
+      // Lets the back arrow undo the tap that opened the screen.
       if (id) history.replaceState({ inApp: true }, '')
       setOpen(id)
     }
     addEventListener('hashchange', onHash)
-    if (!open) connection.open()
+    if (!open || open === ACCOUNTS) connection.open()
     return () => {
       removeEventListener('hashchange', onHash)
       connection.close()
@@ -90,7 +94,8 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
   return (
     <>
       <div class="screen" inert={open !== undefined}><List chats={chats} isOnline={isOnline} /></div>
-      {open && <div class="screen over" key={open}><ChatView id={open} chat={chats?.get(open)} isOnline={isOnline} connection={connection} hooks={hooks} /></div>}
+      {open === ACCOUNTS && <div class="screen over"><Accounts isOnline={isOnline} isRunning={[...(chats?.values() ?? [])].some(c => c.isPhone)} /></div>}
+      {open && open !== ACCOUNTS && <div class="screen over" key={open}><ChatView id={open} chat={chats?.get(open)} isOnline={isOnline} connection={connection} hooks={hooks} /></div>}
     </>
   )
 }

@@ -77,6 +77,9 @@ export class Runs implements PhoneRuns {
   private pids = new Set<number>()
   // Messages already taken, so a retry over a bad line can't send one twice.
   private taken = new Set<string>()
+  // Claude Code processes that haven't ended yet.
+  private alive = new Set<number>()
+  private isSwitching = false
   private closing = new Map<string, Promise<void>>()
   private watch: NodeJS.Timeout | undefined
   events: RunEvents | undefined
@@ -91,6 +94,23 @@ export class Runs implements PhoneRuns {
 
   get isBusy() {
     return this.runs.size > 0
+  }
+
+  // Changes the login while no run uses it, and holds new ones until it is done.
+  async whileIdle(change: () => Promise<void>) {
+    if (this.isSwitching) throw new RunRefusal('Accounts are already being switched.')
+    if (this.isBusy) throw new RunRefusal('A message from your phone is still running. Switch when it has finished, or stop it first.')
+    this.isSwitching = true
+    try {
+      // One that is just ending may still renew its login.
+      for (let i = 0; this.alive.size > 0; i++) {
+        if (i === 100) throw new RunRefusal('Claude Code is still closing. Try again in a moment.')
+        await new Promise(done => setTimeout(done, 50))
+      }
+      await change()
+    } finally {
+      this.isSwitching = false
+    }
   }
 
   isOurs(pid: number) {
@@ -122,6 +142,7 @@ export class Runs implements PhoneRuns {
 
   async send(chat: string, id: string, text: string): Promise<void> {
     if (this.taken.has(id)) return
+    if (this.isSwitching) throw new RunRefusal('Accounts are being switched. Send it again in a moment.')
     const message: Sent = { id, text, isHeld: false }
     const current = this.runs.get(chat)
     if (current) {
@@ -242,6 +263,8 @@ export class Runs implements PhoneRuns {
           if (pid !== undefined) {
             run.pid = pid
             this.pids.add(pid)
+            this.alive.add(pid)
+            child.once('exit', () => this.alive.delete(pid))
             // Its session record can outlive it by a moment.
             child.once('exit', () => setTimeout(() => this.pids.delete(pid), 3000).unref())
           }

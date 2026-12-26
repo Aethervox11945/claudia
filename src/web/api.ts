@@ -1,4 +1,4 @@
-import type { Append, Chat, Choice, Delta, Item, Page, RunChange } from '../shared/types'
+import type { Account, Append, Chat, Choice, Delta, Item, Page, RunChange } from '../shared/types'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -21,6 +21,10 @@ export const checkPaired = () => call<unknown>('/api/devices')
 
 export const pair = (code: string, name: string) =>
   post('/api/pair', { code, name })
+
+export const loadAccounts = () => call<{ accounts: Account[] }>('/api/accounts').then(a => a.accounts)
+
+export const switchAccount = (id: string) => post('/api/accounts/switch', { id })
 
 export const sendMessage = (chat: string, id: string, text: string) => post(`/api/chats/${chat}/send`, { id, text })
 

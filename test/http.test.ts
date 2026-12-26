@@ -9,6 +9,7 @@ import { after, before, test } from 'node:test'
 
 import { Auth } from '../src/server/auth'
 import { ChatIndex } from '../src/server/chats'
+import { Accounts } from '../src/server/accounts'
 import { createHelper } from '../src/server/http'
 import { Live } from '../src/server/live'
 import { Runs } from '../src/server/runs'
@@ -28,6 +29,7 @@ const auth = new Auth(deviceFile)
 const index = new ChatIndex()
 const runs = new Runs(index)
 const live = new Live(index, runs)
+const accounts = new Accounts(async () => undefined)
 
 type Answer = { status: number; headers: Record<string, any>; body: string }
 const ask = (method: string, path: string, headers: Record<string, string> = {}, body?: string) =>
@@ -49,7 +51,7 @@ before(async () => {
   await new Promise(r => probe.once('listening', r))
   port = (probe.address() as AddressInfo).port
   await new Promise(r => probe.close(r))
-  server = createHelper({ auth, index, live, runs, webDir: 'dist/web', port, publicUrl: PUBLIC })
+  server = createHelper({ auth, index, live, runs, accounts, webDir: 'dist/web', port, publicUrl: PUBLIC })
   await new Promise<void>(r => server.listen(port, '127.0.0.1', r))
 })
 after(() => {
@@ -192,4 +194,16 @@ test('sending, stopping and answering need a paired device and this very page', 
   const stale = await ask('POST', `/api/chats/${ID}/answer`, { cookie, ...post() }, JSON.stringify({ ask: 'gone', choice: 'allow' }))
   assert.equal(stale.status, 409)
   assert.match(stale.body, /already answered/)
+})
+
+test('accounts need a paired device and this very page', async () => {
+  const cookie = (await paired()).split(';')[0]!
+  assert.equal((await ask('GET', '/api/accounts')).status, 401)
+  assert.equal((await ask('GET', '/api/accounts', { cookie })).status, 200)
+  const path = '/api/accounts/switch'
+  assert.equal((await ask('POST', path, post(), '{}')).status, 401)
+  assert.equal((await ask('POST', path, { cookie, 'content-type': 'application/json' }, '{}')).status, 403)
+  assert.equal((await ask('POST', path, { cookie, ...post('https://evil.example') }, '{}')).status, 403)
+  assert.equal((await ask('GET', path, { cookie })).status, 404)
+  assert.equal((await ask('POST', path, { cookie, ...post() }, '{"id":"../x"}')).status, 409)
 })
