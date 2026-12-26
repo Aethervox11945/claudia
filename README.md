@@ -30,6 +30,8 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 
 Keep the window open while you use your phone, and the PC awake. **P** shows a new pairing code, **Q** quits.
 
+To restart, for example after an update, run `restart.cmd`. It also works from a chat on your phone: ask Claude to run it. It first checks that the new version starts, waits until all running answers are finished, and then opens a new window on the PC. Your phone stays paired.
+
 ## Security
 
 Anyone with a paired phone can run commands on your PC, so keep it locked. If you lose it, remove it under **Paired devices** from another paired device. With no other device, quit Claude Phone, delete `devices.json` (see below) and pair again.

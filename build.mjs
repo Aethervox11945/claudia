@@ -3,6 +3,8 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } f
 import { gzipSync } from 'node:zlib'
 import { badge, icon } from './icons.mjs'
 
+// --try builds the app aside, to see whether it works.
+const out = process.argv.includes('--try') ? 'node_modules/.claude-phone-try' : 'dist'
 const node = { bundle: true, platform: 'node', target: 'node20', format: 'esm', packages: 'external', logLevel: 'warning' }
 
 if (process.argv.includes('--test')) {
@@ -11,12 +13,12 @@ if (process.argv.includes('--test')) {
   await build({ ...node, entryPoints: tests, outdir: 'dist-test', outExtension: { '.js': '.mjs' } })
 }
 
-rmSync('dist', { recursive: true, force: true })
-mkdirSync('dist/web', { recursive: true })
-await build({ ...node, entryPoints: ['src/server/main.ts'], outfile: 'dist/server.mjs' })
+rmSync(out, { recursive: true, force: true })
+mkdirSync(`${out}/web`, { recursive: true })
+await build({ ...node, entryPoints: ['src/server/main.ts'], outfile: `${out}/server.mjs` })
 await build({
   entryPoints: { app: 'src/web/main.tsx', style: 'src/web/style.css' },
-  outdir: 'dist/web',
+  outdir: `${out}/web`,
   bundle: true,
   minify: true,
   format: 'esm',
@@ -25,11 +27,11 @@ await build({
   jsxImportSource: 'preact',
   logLevel: 'warning',
 })
-cpSync('src/web/static', 'dist/web', { recursive: true })
+cpSync('src/web/static', `${out}/web`, { recursive: true })
 // iOS and Android cut the corners of the full ones themselves.
-for (const [name, pixels, isFull] of [['icon-180', 180, true], ['icon-192', 192, false], ['icon-512', 512, false], ['icon-full', 512, true]]) writeFileSync(`dist/web/${name}.png`, icon(pixels, isFull))
-writeFileSync('dist/web/icon-badge.png', badge(96))
+for (const [name, pixels, isFull] of [['icon-180', 180, true], ['icon-192', 192, false], ['icon-512', 512, false], ['icon-full', 512, true]]) writeFileSync(`${out}/web/${name}.png`, icon(pixels, isFull))
+writeFileSync(`${out}/web/icon-badge.png`, badge(96))
 
-const size = ['app.js', 'style.css', 'index.html'].reduce((sum, f) => sum + gzipSync(readFileSync(`dist/web/${f}`)).length, 0)
+const size = ['app.js', 'style.css', 'index.html'].reduce((sum, f) => sum + gzipSync(readFileSync(`${out}/web/${f}`)).length, 0)
 console.log(`App code: ${(size / 1024).toFixed(1)} KB gzipped`)
 if (size > 100 * 1024) throw new Error('The app is over its 100 KB budget.')
