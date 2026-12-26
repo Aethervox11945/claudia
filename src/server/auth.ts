@@ -2,13 +2,15 @@ import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
+import type { Subscription } from './push'
+
 const CODE_LIFE = 10 * 60_000
 const MAX_WRONG = 5
 const SEEN_EVERY = 3_600_000
 // No letters or digits that look alike.
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 
-export type Device = { id: string; name: string; hash: string; addedAt: number; seenAt?: number }
+export type Device = { id: string; name: string; hash: string; addedAt: number; seenAt?: number; push?: Subscription }
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest()
 
@@ -82,6 +84,22 @@ export class Auth {
 
   list() {
     return this.devices.map(({ id, name, addedAt, seenAt }) => ({ id, name, addedAt, seenAt }))
+  }
+
+  // Where a device wants its notifications, or `undefined` for nowhere. With
+  // `only`, just when it is still that one.
+  subscribe(id: string, push: Subscription | undefined, only?: string) {
+    const device = this.devices.find(d => d.id === id)
+    if (!device || (only !== undefined && device.push?.endpoint !== only)) return
+    if (JSON.stringify(device.push) === JSON.stringify(push)) return
+    // Paired twice, one phone would be told twice.
+    if (push) for (const d of this.devices) if (d.push?.endpoint === push.endpoint) d.push = undefined
+    device.push = push
+    this.save()
+  }
+
+  subscribers() {
+    return this.devices.filter((d): d is Device & { push: Subscription } => d.push !== undefined)
   }
 
   remove(id: string): boolean {

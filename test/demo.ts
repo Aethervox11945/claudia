@@ -8,6 +8,8 @@ import { ChatIndex } from '../src/server/chats'
 import { Accounts } from '../src/server/accounts'
 import { createHelper } from '../src/server/http'
 import { Live } from '../src/server/live'
+import { Notifier } from '../src/server/notify'
+import { Push } from '../src/server/push'
 import { Runs } from '../src/server/runs'
 import { calls, prompt, returns, says, toText, picture, withImages } from './lines'
 // @ts-expect-error A plain script.
@@ -157,7 +159,10 @@ const auth = new Auth(join(config, 'claude-phone', 'devices.json'))
 for (const name of ['iPhone', 'Android phone']) auth.pair(auth.newCode(), name)
 const index = new ChatIndex()
 const runs = new Runs(index, () => isolatedEnv(config, api.url), () => true)
-createHelper({ auth, index, runs, accounts: new Accounts(async () => undefined), live: new Live(index, runs), webDir: 'dist/web', port }).listen(port, '127.0.0.1', () => {
+const watchers = new Live(index, runs)
+const push = new Push(join(config, 'claude-phone', 'push.json'))
+const notifier = new Notifier(auth, push, index, watchers, runs)
+createHelper({ auth, index, runs, accounts: new Accounts(async () => undefined), push, notifier, live: watchers, webDir: 'dist/web', port }).listen(port, '127.0.0.1', () => {
   console.log(`Demo with made-up chats: http://localhost:${port}/#pair=${auth.newCode()}`)
   console.log('Press Ctrl+C to stop.')
 })

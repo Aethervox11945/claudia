@@ -10,6 +10,9 @@ import type { Page } from '../shared/types'
 import { AccountError } from './accounts'
 import type { Accounts } from './accounts'
 import type { Live } from './live'
+import type { Notifier } from './notify'
+import { toSubscription } from './push'
+import type { Push } from './push'
 import { RunRefusal } from './runs'
 import type { Runs } from './runs'
 import { readImage, readLine, readPage } from './transcript'
@@ -20,10 +23,12 @@ export type Options = {
   live: Live
   runs: Runs
   accounts: Accounts
+  push: Push
+  notifier: Notifier
   webDir: string
   port: number
-  // The address the phone uses, such as https://my-pc.tailnet.ts.net.
-  publicUrl?: string
+  // The address the phone uses, such as https://my-pc.tailnet.ts.net, once there is one.
+  publicUrl?: () => string | undefined
 }
 
 const COOKIE = 'claude_phone'
@@ -84,13 +89,15 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
   throw new Refusal(400, 'Not valid JSON.')
 }
 
-export function createHelper({ auth, index, live, runs, accounts, webDir, port, publicUrl }: Options) {
-  const publicHost = publicUrl ? new URL(publicUrl).host : undefined
+export function createHelper({ auth, index, live, runs, accounts, push, notifier, webDir, port, publicUrl }: Options) {
   const origins = new Map<string, string>([
     [`localhost:${port}`, `http://localhost:${port}`],
     [`127.0.0.1:${port}`, `http://127.0.0.1:${port}`],
   ])
-  if (publicHost) origins.set(publicHost, new URL(publicUrl!).origin)
+  const originOf = (host: string) => {
+    const url = publicUrl?.()
+    return url && new URL(url).host === host ? new URL(url).origin : origins.get(host)
+  }
 
   // Only files that were there at the start are served, by exact name.
   const files = new Map<string, { body: Buffer; zipped: Buffer; type: string }>(
@@ -111,8 +118,10 @@ export function createHelper({ auth, index, live, runs, accounts, webDir, port, 
     for (const [name, value] of Object.entries(SECURITY)) res.setHeader(name, value)
 
     // A made-up host name that points here (DNS rebinding) gets nothing.
-    const origin = origins.get(req.headers.host ?? '')
+    const origin = originOf(req.headers.host ?? '')
     if (!origin) throw new Refusal(421, 'Unknown host.')
+    // Tailscale marks what comes from the open internet. Nothing should, ever.
+    if (req.headers['tailscale-funnel-request']) throw new Refusal(403, 'Not from the internet.')
     const url = new URL(req.url ?? '/', origin)
     const isRead = req.method === 'GET' || req.method === 'HEAD'
 
@@ -146,6 +155,25 @@ export function createHelper({ auth, index, live, runs, accounts, webDir, port, 
     const device = auth.deviceOf(readCookie(req))
     if (!device) throw new Refusal(401, 'Not paired.')
 
+    if (req.method === 'DELETE' && url.pathname === '/api/push') {
+      auth.subscribe(device.id, undefined)
+      json(req, res, 200, { ok: true })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/push') {
+      const subscription = toSubscription(await readBody(req), push.isAllowed)
+      if (!subscription) throw new Refusal(400, "This browser's notification service isn't supported.")
+      auth.subscribe(device.id, subscription)
+      json(req, res, 200, { ok: true })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/push/test') {
+      const result = await notifier.test(device.id)
+      if (result === 'gone') throw new Refusal(409, 'This device no longer takes notifications. Turn them off and on again.')
+      if (result === 'failed') throw new Refusal(502, "Your PC couldn't send it. Check its internet connection.")
+      json(req, res, 200, { ok: true })
+      return
+    }
     if (req.method === 'DELETE') {
       const id = /^\/api\/devices\/([\w-]+)$/.exec(url.pathname)?.[1]
       if (!id || !auth.remove(id)) throw new Refusal(404, 'No such device.')
@@ -198,6 +226,11 @@ export function createHelper({ auth, index, live, runs, accounts, webDir, port, 
     if (url.pathname === '/api/folders') {
       await index.refresh()
       json(req, res, 200, { folders: index.folders() })
+      return
+    }
+
+    if (url.pathname === '/api/push') {
+      json(req, res, 200, { key: push.key, isOn: auth.subscribers().some(d => d.id === device.id) })
       return
     }
 

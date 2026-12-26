@@ -68,6 +68,11 @@ export class Live {
     if (client.chat) this.send(client, 'run', { chat: client.chat, run: this.runs.view(client.chat) } satisfies RunChange)
   }
 
+  // Whether a device shows this chat right now, or the list with all of them.
+  isWatching(device: string, chat: string) {
+    return [...this.clients].some(c => c.device === device && (c.chat === undefined || c.chat === chat))
+  }
+
   dropDevice(device: string) {
     for (const client of this.clients) if (client.device === device) client.res.end()
   }

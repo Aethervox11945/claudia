@@ -12,6 +12,8 @@ import { ChatIndex } from '../src/server/chats'
 import { Accounts } from '../src/server/accounts'
 import { createHelper } from '../src/server/http'
 import { Live } from '../src/server/live'
+import { Notifier } from '../src/server/notify'
+import { Push } from '../src/server/push'
 import { Runs } from '../src/server/runs'
 import { picture, prompt, says, toText, withImages } from './lines'
 
@@ -29,6 +31,8 @@ const auth = new Auth(deviceFile)
 const index = new ChatIndex()
 const runs = new Runs(index)
 const live = new Live(index, runs)
+const push = new Push(join(config, 'claude-phone', 'push.json'))
+const notifier = new Notifier(auth, push, index, live, runs)
 const accounts = new Accounts(async () => undefined)
 
 type Answer = { status: number; headers: Record<string, any>; body: string }
@@ -51,7 +55,7 @@ before(async () => {
   await new Promise(r => probe.once('listening', r))
   port = (probe.address() as AddressInfo).port
   await new Promise(r => probe.close(r))
-  server = createHelper({ auth, index, live, runs, accounts, webDir: 'dist/web', port, publicUrl: PUBLIC })
+  server = createHelper({ auth, index, live, runs, accounts, push, notifier, webDir: 'dist/web', port, publicUrl: () => PUBLIC })
   await new Promise<void>(r => server.listen(port, '127.0.0.1', r))
 })
 after(() => {
@@ -77,6 +81,8 @@ test('unknown hosts are refused', async () => {
   for (const host of ['evil.example', `evil.example:${port}`, 'localhost', '127.0.0.1:1'])
     assert.equal((await ask('GET', '/', { host })).status, 421, host)
   assert.equal((await ask('GET', '/', { host: 'my-pc.example.ts.net' })).status, 200)
+  // What comes through Tailscale from the open internet, even with the right name.
+  assert.equal((await ask('GET', '/', { host: 'my-pc.example.ts.net', 'tailscale-funnel-request': '?1' })).status, 403)
 })
 
 test('cross-site requests are refused, even with a good code', async () => {

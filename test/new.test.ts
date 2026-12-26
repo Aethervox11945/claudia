@@ -13,6 +13,8 @@ import { Auth } from '../src/server/auth'
 import { ChatIndex } from '../src/server/chats'
 import { createHelper } from '../src/server/http'
 import { Live } from '../src/server/live'
+import { Notifier } from '../src/server/notify'
+import { Push } from '../src/server/push'
 import { Runs } from '../src/server/runs'
 import { isolatedEnv, startMockApi } from './mock-api'
 import type { Block } from './mock-api'
@@ -42,6 +44,8 @@ const auth = new Auth(join(config, 'claude-phone', 'devices.json'))
 const index = new ChatIndex()
 const runs = new Runs(index, () => isolatedEnv(config, api.url), () => isSignedIn)
 const live = new Live(index, runs)
+const push = new Push(join(config, 'claude-phone', 'push.json'))
+const notifier = new Notifier(auth, push, index, live, runs)
 let server: Server
 let origin = ''
 let cookie = ''
@@ -67,7 +71,7 @@ before(async () => {
   const { port } = probe.address() as AddressInfo
   await new Promise(r => probe.close(r))
   origin = `http://localhost:${port}`
-  server = createHelper({ auth, index, live, runs, accounts: new Accounts(async () => undefined), webDir: 'dist/web', port })
+  server = createHelper({ auth, index, live, runs, accounts: new Accounts(async () => undefined), push, notifier, webDir: 'dist/web', port })
   await new Promise<void>(r => server.listen(port, '127.0.0.1', r))
   cookie = (await call('/api/pair', { code: auth.newCode(), name: 'Test' })).headers.get('set-cookie')!.split(';')[0]!
 })

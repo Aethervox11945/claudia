@@ -7,7 +7,7 @@ export class ApiError extends Error {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const answer = await fetch(path, { ...init, signal: AbortSignal.timeout(20_000) })
+  const answer = await fetch(path, { ...init, signal: AbortSignal.timeout(30_000) })
   const body = await answer.json().catch(() => ({}))
   if (!answer.ok) throw new ApiError(answer.status, body.error ?? 'Something went wrong.')
 
@@ -22,6 +22,13 @@ export const checkPaired = () => call<unknown>('/api/devices')
 export const loadDevices = () => call<{ devices: Device[] }>('/api/devices').then(d => d.devices)
 
 export const removeDevice = (id: string) => call<unknown>(`/api/devices/${id}`, { method: 'DELETE', headers: { 'x-claude-phone': '1' } })
+
+export const loadPush = () => call<{ key: string; isOn: boolean }>('/api/push')
+
+export const savePush = (subscription: PushSubscription | undefined) =>
+  subscription ? post('/api/push', subscription.toJSON()) : call<unknown>('/api/push', { method: 'DELETE', headers: { 'x-claude-phone': '1' } })
+
+export const testPush = () => post('/api/push/test', {})
 
 export const pair = (code: string, name: string) =>
   post('/api/pair', { code, name })

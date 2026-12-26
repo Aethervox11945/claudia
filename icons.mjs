@@ -40,6 +40,14 @@ export function png(width, height, pixel) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))])
 }
 
+// Android shows only the shape of a badge, in its own color.
+export const badge = size => png(size, size, (column, row) => {
+  const unit = 300 / size
+  const x = 106 + (column + 0.5) * unit
+  const y = 130 + (row + 0.5) * unit
+  return [255, 255, 255, Math.round(255 * Math.min(1, Math.max(0, 0.5 - Math.min(box(x, y, 120, 168, 392, 336, 28), tail(x, y)) / unit)))]
+})
+
 // `isFull` fills the corners too, for systems that cut their own shape.
 export function icon(size, isFull) {
   const unit = 512 / size

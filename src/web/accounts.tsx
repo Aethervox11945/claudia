@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import type { Account } from '../shared/types'
 import { ApiError, loadAccounts, switchAccount } from './api'
 import { Devices } from './devices'
+import { Notifications } from './notifications'
 
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : "Can't reach your PC. Try again.")
 const NOTE = { expired: 'Expired. Sign in again on your PC.', 'app-only': 'Saved for the Claude app only' }
@@ -71,6 +72,7 @@ export function Accounts({ isRunning, isOnline, onUnpaired }: { isRunning: boole
           <p class="error" aria-live="polite">{error}</p>
           {error && !accounts && <button class="button" onClick={() => void load()}>Try again</button>}
         </section>
+        <Notifications isOnline={isOnline} />
         <Devices isOnline={isOnline} onUnpaired={onUnpaired} />
       </main>
     </>

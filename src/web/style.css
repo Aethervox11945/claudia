@@ -236,3 +236,7 @@ legend { padding: 0 0 6px; font-weight: 600; overflow-wrap: anywhere; }
 .canvas.big img { max-width: none; max-height: none; }
 .viewer footer { display: flex; justify-content: center; padding: 10px 16px calc(env(safe-area-inset-bottom) + 14px); }
 .viewer .button { min-width: 160px; background: #2A2F2D; color: #fff; }
+
+/* Notifications */
+.pair-of { display: flex; gap: 10px; }
+.pair-of .button { flex: 1; }

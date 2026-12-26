@@ -7,6 +7,7 @@ import { ChatView } from './chat'
 import type { ChatHooks } from './chat'
 import { List } from './list'
 import { NewChat } from './new'
+import { clearNotifications, keepPush } from './notifications'
 
 // Screens other than a chat.
 const SCREENS = ['accounts', 'new']
@@ -91,6 +92,25 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
       connection.close()
     }
   }, [])
+
+  useEffect(() => {
+    keepPush().catch(() => undefined)
+    // A tap on a notification while the app is open.
+    const onTap = ({ data }: MessageEvent) => {
+      if (/^#\/(chat\/[\w-]+)?$/.test(data?.hash)) location.hash = data.hash
+    }
+    navigator.serviceWorker?.addEventListener('message', onTap)
+    return () => navigator.serviceWorker?.removeEventListener('message', onTap)
+  }, [])
+  // What is on screen needs no notification any more.
+  useEffect(() => {
+    const clear = () => {
+      if (open && !SCREENS.includes(open) && document.visibilityState === 'visible') clearNotifications(open).catch(() => undefined)
+    }
+    clear()
+    document.addEventListener('visibilitychange', clear)
+    return () => document.removeEventListener('visibilitychange', clear)
+  }, [open])
 
   // The list stays in place behind a chat, so going back keeps its position.
   return (

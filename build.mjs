@@ -1,7 +1,7 @@
 import { build } from 'esbuild'
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
-import { icon } from './icons.mjs'
+import { badge, icon } from './icons.mjs'
 
 const node = { bundle: true, platform: 'node', target: 'node20', format: 'esm', packages: 'external', logLevel: 'warning' }
 
@@ -28,6 +28,7 @@ await build({
 cpSync('src/web/static', 'dist/web', { recursive: true })
 // iOS and Android cut the corners of the full ones themselves.
 for (const [name, pixels, isFull] of [['icon-180', 180, true], ['icon-192', 192, false], ['icon-512', 512, false], ['icon-full', 512, true]]) writeFileSync(`dist/web/${name}.png`, icon(pixels, isFull))
+writeFileSync('dist/web/icon-badge.png', badge(96))
 
 const size = ['app.js', 'style.css', 'index.html'].reduce((sum, f) => sum + gzipSync(readFileSync(`dist/web/${f}`)).length, 0)
 console.log(`App code: ${(size / 1024).toFixed(1)} KB gzipped`)
