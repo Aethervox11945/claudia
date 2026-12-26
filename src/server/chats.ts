@@ -6,6 +6,7 @@ import { getSessionInfo, listSessions, renameSession } from '@anthropic-ai/claud
 import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk'
 
 import type { Chat, ChatState, Folder } from '../shared/types'
+import { Started } from './started'
 
 export const configDir = () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 
@@ -59,7 +60,8 @@ export type PhoneRuns = {
   fresh: Map<string, FreshChat>
 }
 
-export type FreshChat = { path: string; title: string; at: number }
+// `name` is a title it keeps, `like` how to run it.
+export type FreshChat = { path: string; title: string; at: number; name?: string; like?: { model?: string; effort?: string } }
 
 const nameOfFolder = (path: string) => basename(path.replace(/[\\/]+$/, '')) || path
 
@@ -80,6 +82,8 @@ export class ChatIndex {
   private chats = new Map<string, Chat>()
   private loading: Promise<Chat[]> | undefined
   private hasListed = false
+
+  constructor(readonly started = new Started(join(configDir(), 'claude-phone', 'started.json'))) {}
 
   pathOf(id: string) {
     return CHAT_ID.test(id) ? this.known.get(id)?.path : undefined
@@ -166,6 +170,7 @@ export class ChatIndex {
       if (!other || RANK[other] < RANK[state]) states.set(r.sessionId, state)
     }
 
+    await this.started.refresh().catch(() => undefined)
     this.chats = new Map()
     for (const [id, { info, mtime }] of found) {
       // Without a title there is no conversation in it, only bookkeeping.
@@ -181,12 +186,13 @@ export class ChatIndex {
         at: Math.round(info.lastModified || mtime),
         state: phone ?? states.get(id) ?? 'closed',
         isPhone: phone !== undefined,
+        ...this.started.of(id),
       })
     }
 
     for (const [id, { path, title, at }] of this.phone?.fresh ?? []) {
       if (this.chats.has(id)) this.phone!.fresh.delete(id)
-      else this.chats.set(id, { id, title, folder: nameOfFolder(projectOf(path)), project: projectOf(path), path, at, state: this.phone!.stateOf(id) ?? 'closed', isPhone: this.phone!.stateOf(id) !== undefined })
+      else this.chats.set(id, { id, title, folder: nameOfFolder(projectOf(path)), project: projectOf(path), path, at, state: this.phone!.stateOf(id) ?? 'closed', isPhone: this.phone!.stateOf(id) !== undefined, ...this.started.of(id) })
     }
 
     return [...this.chats.values()].sort((a, b) => b.at - a.at)

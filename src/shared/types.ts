@@ -14,6 +14,9 @@ export type Chat = {
   state: ChatState
   // A message from the phone is running, rather than a session on the PC.
   isPhone: boolean
+  // The chat Claude started this one from, and what the Claude app calls this one.
+  parent?: string
+  appId?: string
 }
 
 // `at` is the byte offset of the transcript line an item came from. With `n`,
@@ -108,6 +111,12 @@ export type Approval = (typeof APPROVALS)[number]
 
 // `id` is what the transcript calls it, `value` what to ask for.
 export type Model = { value: string; id?: string; name: string; about: string; efforts: Effort[] }
+
+// One of the plan's limits: how much of it is used, in percent.
+export type Limit = { name: string; used: number; resetsAt?: number }
+export type Plan = { name?: string; hasLimits: boolean; limits: Limit[] }
+
+export type Tokens = { days: { date: string; tokens: number }[]; models: { id: string; tokens: number }[] }
 
 // How a chat last ran.
 export type Settings = { model?: string; effort?: Effort }

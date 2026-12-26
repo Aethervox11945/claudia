@@ -13,6 +13,8 @@ type Client = { res: ServerResponse; device: string; seen: Map<string, string>; 
 
 // Pushes changes to the phones that are watching. With none, it does nothing.
 export class Live {
+  // Hears when a device opens or closes the app.
+  onWatch: () => void = () => undefined
   private clients = new Set<Client>()
   private timers: NodeJS.Timeout[] = []
 
@@ -55,6 +57,7 @@ export class Live {
       client.isWaiting = true
     }
     this.clients.add(client)
+    this.onWatch()
     this.sendList(client, list, true)
     if (this.timers.length === 0) {
       this.timers = [
@@ -73,6 +76,10 @@ export class Live {
     return [...this.clients].some(c => c.device === device && (c.chat === undefined || c.chat === chat))
   }
 
+  hasOpen(device: string) {
+    return [...this.clients].some(c => c.device === device)
+  }
+
   dropDevice(device: string) {
     for (const client of this.clients) if (client.device === device) client.res.end()
   }
@@ -85,7 +92,8 @@ export class Live {
   }
 
   private drop(client: Client) {
-    this.clients.delete(client)
+    if (!this.clients.delete(client)) return
+    this.onWatch()
     if (this.clients.size === 0) {
       this.timers.forEach(clearInterval)
       this.timers = []

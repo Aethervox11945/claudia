@@ -3,11 +3,37 @@ import type { Account } from '../shared/types'
 import { ApiError, loadAccounts, switchAccount } from './api'
 import { Devices } from './devices'
 import { buzz, canVibrate, isVibrating, setVibrating } from './native'
+import { InstallSetting } from './install'
 import { Notifications } from './notifications'
+import { FONTS, SIZES, THEMES, useLook } from './look'
+import { Usage } from './usage'
 import { Loading, Offline, TopBar } from './ui'
 
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : "Can't reach your PC. Try again.")
 const NOTE = { expired: 'Expired. Sign in again on your PC.', 'app-only': 'Saved for the Claude app only' }
+
+function Levels<T extends string>({ name, all, value, onPick }: { name: string; all: readonly (readonly [T, string])[]; value: T; onPick: (value: T) => void }) {
+  return (
+    <fieldset>
+      <legend>{name}</legend>
+      <div class="levels">{all.map(([v, label]) => <label key={v}><input type="radio" name={name} checked={v === value} onChange={() => onPick(v)} /><span>{label}</span></label>)}</div>
+    </fieldset>
+  )
+}
+
+function Appearance() {
+  const [look, change] = useLook()
+  return (
+    <section>
+      <h2>Appearance</h2>
+      <p class="sub">On this phone only.</p>
+      <Levels name="Color" all={THEMES} value={look.theme} onPick={theme => change({ theme })} />
+      <Levels name="Font of Claude's answers" all={FONTS} value={look.font} onPick={font => change({ font })} />
+      <Levels name="Text size" all={SIZES} value={look.size} onPick={size => change({ size })} />
+      <div class="md sample"><p>Claude's answers look like this.</p></div>
+    </section>
+  )
+}
 
 function Vibration() {
   const [isOn, setOn] = useState(isVibrating)
@@ -15,8 +41,8 @@ function Vibration() {
     <section>
       <h2>Touch</h2>
       <div class="group">
-        <button class="switch" role="switch" aria-checked={isOn} onClick={() => { setVibrating(!isOn); setOn(!isOn); buzz() }}>
-          <span>Vibration<span class="sub">A short tick when you tap, and when Claude needs you or finishes</span></span><i aria-hidden="true" />
+        <button class="switch" role="switch" aria-checked={isOn} onClick={() => { if (isOn) buzz('off'); setVibrating(!isOn); setOn(!isOn); if (!isOn) buzz('on') }}>
+          <span>Vibration<span class="sub">Light ticks as you tap, and a rhythm when Claude needs you or finishes</span></span><i aria-hidden="true" />
         </button>
       </div>
     </section>
@@ -48,6 +74,7 @@ export function Accounts({ isRunning, isOnline, onUnpaired }: { isRunning: boole
       await switchAccount(id)
       setAccounts(await loadAccounts())
       setSaid(`Now using ${name}.`)
+      buzz('done')
     } catch (e) {
       setError(messageOf(e))
     }
@@ -83,6 +110,9 @@ export function Accounts({ isRunning, isOnline, onUnpaired }: { isRunning: boole
           <p class="error" aria-live="polite">{error}</p>
           {error && !accounts && <button class="button" onClick={() => void load()}>Try again</button>}
         </section>
+        <Usage isOnline={isOnline} account={accounts?.find(a => a.state === 'current')?.name} />
+        <Appearance />
+        <InstallSetting />
         <Notifications isOnline={isOnline} />
         {canVibrate() && <Vibration />}
         <Devices isOnline={isOnline} onUnpaired={onUnpaired} />

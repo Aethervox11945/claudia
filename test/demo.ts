@@ -11,6 +11,7 @@ import { Live } from '../src/server/live'
 import { Notifier } from '../src/server/notify'
 import { Push } from '../src/server/push'
 import { Runs } from '../src/server/runs'
+import { Started } from '../src/server/started'
 import { calls, prompt, returns, says, toText, picture, withImages } from './lines'
 // @ts-expect-error A plain script.
 import { png } from '../icons.mjs'
@@ -18,8 +19,8 @@ import { isolatedEnv, startMockApi } from './mock-api'
 import type { Block } from './mock-api'
 
 // Made-up chats in a temporary folder, to try the app without real ones. Real
-// Claude Code answers, but from a script. Say "question", "plan", "edit" or
-// "talk"; anything else asks to run a command.
+// Claude Code answers, but from a script. Say "question", "plan", "edit", "start"
+// or "talk"; anything else asks to run a command.
 //   npm run demo
 const config = mkdtempSync(join(tmpdir(), 'phone-demo-'))
 process.on('exit', () => rmSync(config, { recursive: true, force: true }))
@@ -82,6 +83,7 @@ chat('Fix invoice rounding', 'billing-api', 0, [
   says('The totals round each line before adding them. I want to run the invoice tests before I change it.'),
   calls('w1', 'Bash', { command: 'npm test -- invoices --reporter=verbose && node scripts/compare-totals.js --from 2026-01-01 --to 2026-12-31', description: 'Run the invoice tests and compare totals' }),
 ], 'waiting')
+const nested = ['Check the old bucket for leftovers', 'Write the upload tests', 'Update the docs', 'Measure upload speed'].map((title, i) => chat(title, 'storefront', 5 + i, [prompt(title), says('Done with that.')], i === 1 ? 'busy' : undefined))
 const live = chat('Migrate image uploads', 'storefront', 0, [prompt('Move the uploads to the new bucket'), says('Starting with the upload handler.')], 'busy')
 const storage = { questions: [{ question: 'Where should the thumbnails be kept?', header: 'Storage', multiSelect: false, options: [{ label: 'In the same bucket', description: 'Nothing new to set up' }, { label: 'In their own bucket', description: 'Can be emptied without risk' }] }] }
 const sizes = { questions: [{ question: 'Which sizes do you need?', header: 'Sizes', multiSelect: true, options: [{ label: 'Small', description: '' }, { label: 'Medium', description: '' }, { label: 'Large', description: '' }] }] }
@@ -141,6 +143,7 @@ const api = await startMockApi(body => {
     { question: 'Which searches should use it?', header: 'Scope', multiSelect: true, options: [{ label: 'Products', description: '' }, { label: 'Orders', description: '' }, { label: 'Customers', description: '' }] },
   ] })]
   if (/edit/i.test(text)) return [use('Write', { file_path: join(config, 'code', 'storefront', 'warm.ts'), content: "import { build } from './search'\n\n// Runs once, before the first request.\nexport const index = await build()\n" })]
+  if (/start/i.test(text)) return [use('mcp__phone__start_session', { title: 'Write the search tests', prompt: 'Talk through the tests that the search index needs. Look at src/search.ts and list every case that has no test yet.' })]
   if (/plan/i.test(text)) return writePlan(body)
   if (/talk/i.test(text)) return [{ type: 'text', slowly: true, text: answer }]
   return [{ type: 'text', slowly: true, text: 'I will clear the old index and time the first search again.' }, use('Bash', { command: 'rm -rf ./cache/search-index && npm run bench -- --only first-search --repeat 20 --output ./reports/first-search.json', description: 'Clear the old index and time the first search' })]
@@ -170,8 +173,18 @@ for (const p of people) {
 const port = Number(process.env.PORT) || 4518
 const auth = new Auth(join(config, 'claude-phone', 'devices.json'))
 for (const name of ['iPhone', 'Android phone']) auth.pair(auth.newCode(), name)
-const index = new ChatIndex()
+const idOf = (file: string) => file.slice(-42, -6)
+const started = new Started(join(config, 'claude-phone', 'started.json'))
+for (const file of nested) started.add(idOf(file), idOf(live))
+const index = new ChatIndex(started)
 const runs = new Runs(index, () => isolatedEnv(config, api.url), () => true)
+// Limits come from Anthropic, so these are made up too.
+const hour = 3_600_000
+runs.plan = async () => ({ name: 'max', hasLimits: true, limits: [{ name: '5 hours', used: 42, resetsAt: Date.now() + 2.3 * hour }, { name: 'Week, all models', used: 93, resetsAt: Date.now() + 60 * hour }, { name: 'Week, Fable', used: 18, resetsAt: Date.now() + 60 * hour }] })
+runs.tokens = async () => ({
+    days: Array.from({ length: 30 }, (_, i) => ({ date: new Date(Date.now() - (29 - i) * 24 * hour).toISOString().slice(0, 10), tokens: i % 7 > 4 ? 0 : 90_000 + ((i * 37) % 11) * 61_000 })),
+    models: [{ id: 'claude-opus-5-6', tokens: 6_240_000 }, { id: 'claude-haiku-5-5', tokens: 812_000 }],
+  })
 const watchers = new Live(index, runs)
 const push = new Push(join(config, 'claude-phone', 'push.json'))
 const notifier = new Notifier(auth, push, index, watchers, runs)

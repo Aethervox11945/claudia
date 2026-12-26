@@ -8,6 +8,7 @@ export type Row =
   | { k: 'user' | 'text' | 'note'; key: string; item: Item }
   | { k: 'edit'; key: string; call: Call }
   | { k: 'question'; key: string; call: Call }
+  | { k: 'session'; key: string; call: Call }
   | { k: 'tools'; key: string; calls: Call[] }
 
 export const keyOf = (item: Item) => `${item.at}.${item.n}`
@@ -31,6 +32,7 @@ export function toRows(items: Item[], cuts: Cut[]): Row[] {
     const call = { tool: item, result: results.get(item.id) }
     const last = rows.at(-1)
     if (isEdit(item)) rows.push({ k: 'edit', key: keyOf(item), call })
+    else if (/^mcp__.+__start_session$/.test(item.name)) rows.push({ k: 'session', key: keyOf(item), call })
     else if (item.questions?.length) rows.push({ k: 'question', key: keyOf(item), call })
     else if (last?.k === 'tools') last.calls.push(call)
     else rows.push({ k: 'tools', key: keyOf(item), calls: [call] })
@@ -101,24 +103,63 @@ export type Project = {
   // The most pressing state of its chats.
   state: ChatState
   chats: Chat[]
+  // The same, each with the sessions that were started from it.
+  families: Family[]
 }
 
+export type Family = { chat: Chat; nested: Chat[] }
+
 const URGENCY: Record<ChatState, number> = { waiting: 0, working: 1, open: 2, closed: 3 }
+
+// The chat it all began with. One that isn't there any more counts for nothing.
+function firstOf(chat: Chat, chats: Map<string, Chat>): Chat {
+  const seen = new Set([chat.id])
+  for (let at = chat; ; ) {
+    const parent = at.parent === undefined ? undefined : chats.get(at.parent)
+    if (!parent) return at
+    // Records that lead in a circle.
+    if (seen.has(parent.id)) return chat
+    seen.add(parent.id)
+    at = parent
+  }
+}
+
+// A chat with all it belongs to. Their order stays, whatever they are doing.
+export function familyOf(id: string, chats: Map<string, Chat>): Chat[] {
+  const chat = chats.get(id)
+  if (!chat) return []
+  const first = firstOf(chat, chats)
+  const rest = [...chats.values()].filter(c => c.id !== first.id && c.parent !== undefined && firstOf(c, chats).id === first.id)
+
+  return [first, ...rest.sort((a, b) => (a.id < b.id ? -1 : 1))]
+}
 
 // Chats in their projects: what needs an answer first, then the latest.
 export function toProjects(chats: Chat[]): Project[] {
   const found = new Map<string, Chat[]>()
+  const byId = new Map(chats.map(c => [c.id, c]))
   for (const chat of chats) {
+    // Where it began, wherever it went to work.
+    const { project } = firstOf(chat, byId)
     // Windows doesn't tell upper from lower case.
-    const key = /^[a-z]:|\\/i.test(chat.project) ? chat.project.toLowerCase().replace(/[\\/]+/g, '\\') : chat.project
+    const key = /^[a-z]:|\\/i.test(project) ? project.toLowerCase().replace(/[\\/]+/g, '\\') : project
     const known = found.get(key)
     if (known) known.push(chat)
     else found.set(key, [chat])
   }
   const projects = [...found].map(([key, all]): Project => {
-    const latest = all.reduce((a, b) => (b.at > a.at ? b : a))
+    const at = Math.max(...all.map(c => c.at))
+    // One working elsewhere doesn't name the project.
+    const latest = all.filter(c => firstOf(c, byId) === c).reduce((a, b) => (b.at > a.at ? b : a))
     all.sort((a, b) => URGENCY[a.state] - URGENCY[b.state] || b.at - a.at)
-    return { key, name: latest.folder || 'No folder', path: latest.project, at: latest.at, state: all[0]!.state, chats: all }
+    const families = new Map<string, Family>()
+    // In this order, whichever of a family is the most pressing brings it up.
+    for (const chat of all) {
+      const first = firstOf(chat, byId)
+      if (!families.has(first.id)) families.set(first.id, { chat: first, nested: [] })
+      if (chat !== first) families.get(first.id)!.nested.push(chat)
+    }
+    return { key, name: latest.folder || 'No folder', path: latest.project, at, state: all[0]!.state, chats: all, families: [...families.values()] }
   })
   const names = new Map<string, number>()
   for (const { name } of projects) names.set(name.toLowerCase(), (names.get(name.toLowerCase()) ?? 0) + 1)

@@ -1,12 +1,14 @@
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { query } from '@anthropic-ai/claude-agent-sdk'
+import { createSdkMcpServer, query, tool } from '@anthropic-ai/claude-agent-sdk'
 import type { Options, PermissionMode, PermissionResult, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import { z } from 'zod'
 
 import { EFFORTS } from '../shared/types'
-import type { Approval, Ask, ChatState, Choice, Effort, Model, Outgoing, Partial, RunView, Sent } from '../shared/types'
+import type { Approval, Ask, ChatState, Choice, Effort, Model, Outgoing, Partial, Plan, RunView, Sent, Tokens } from '../shared/types'
 import { Approvals } from './approvals'
 import { forThisRun, toAsk } from './asks'
 import { configDir, markLeftOver, readRunning } from './chats'
@@ -16,12 +18,15 @@ import type { Closed } from './close'
 import type { Json } from './parse'
 import { lastSettings } from './transcript'
 import { Uploads } from './uploads'
+import { countTokens, toPlan } from './usage'
 import type { Upload } from './uploads'
 
 // Why a request can't be done, in words for the phone.
 export class RunRefusal extends Error {}
 
 const MODELS_FOR = 10 * 60_000
+const PLAN_FOR = 30_000
+const TOKENS_FOR = 5 * 60_000
 const PROBLEMS: { [result in Closed]?: string } = {
   self: 'Claude Phone itself was started from this chat, so closing it would cut you off. Start Claude Phone in its own terminal first.',
   failed: "Couldn't close this chat on your PC. Close it there instead.",
@@ -30,6 +35,7 @@ const MODES: Record<Approval, PermissionMode> = { ask: 'default', edits: 'accept
 const STOP_GRACE = 6000
 const SKIP_WAIT = 3000
 const WATCH_EVERY = 1000
+export const MAX_STARTED = 5
 
 type Open = { ask: Ask; name: string; input: Json; answer: (result: PermissionResult) => void; updates: ReturnType<typeof forThisRun> }
 
@@ -52,6 +58,8 @@ type Run = {
   isSkipping: boolean
   // Only planning, until the plan is approved.
   isPlanning: boolean
+  // How many sessions Claude has started from it.
+  started: number
   // Claude Code took the current message.
   isTaken: boolean
   error?: string
@@ -84,6 +92,16 @@ export function isSignedIn(): boolean {
   }
 }
 
+// Changes with the account.
+function loginAt() {
+  try {
+    return statSync(join(configDir(), '.credentials.json')).mtimeMs
+  } catch {
+    // Signed in some other way.
+    return 0
+  }
+}
+
 export class Runs implements PhoneRuns {
   private runs = new Map<string, Run>()
   readonly fresh = new Map<string, FreshChat>()
@@ -97,6 +115,8 @@ export class Runs implements PhoneRuns {
   private closing = new Map<string, Promise<void>>()
   private watch: NodeJS.Timeout | undefined
   private known: { login: number; at: number; models: Promise<Model[]> } | undefined
+  private knownPlan: { login: number; at: number; plan: Promise<Plan> } | undefined
+  private counted: { at: number; tokens: Promise<Tokens> } | undefined
   events: RunEvents | undefined
   private readonly approvals: Approvals
 
@@ -225,7 +245,7 @@ export class Runs implements PhoneRuns {
     const run: Run = {
       ready: new Promise((ok, no) => (settle = { ok, no })),
       messages: [], partials: [], asks: new Map(), allowed: new Set(),
-      isEnding: false, isStopping: false, isSkipping: false, isTaken: false, isPlanning: false,
+      isEnding: false, isStopping: false, isSkipping: false, isTaken: false, isPlanning: false, started: 0,
     }
     run.ready.catch(() => undefined)
     // Holds the chat before the first wait, so two sends can't both start one.
@@ -234,7 +254,7 @@ export class Runs implements PhoneRuns {
       const { cwd, path } = await this.check(chat)
       run.messages.push(await pick())
       const last = path === undefined ? undefined : await lastSettings(path)
-      const settings = await this.choose(last, model, effort)
+      const settings = await this.choose(last ?? this.fresh.get(chat)?.like, model, effort)
       if (run.isStopping) throw new RunRefusal('Stopped before it was sent.')
       this.failed.delete(chat)
       this.start(chat, run, cwd, last !== undefined, settings)
@@ -265,12 +285,7 @@ export class Runs implements PhoneRuns {
   models(): Promise<Model[]> {
     if (this.isSwitching) return Promise.reject(new RunRefusal('Accounts are being switched. Try again in a moment.'))
     if (!this.hasLogin()) return Promise.reject(new RunRefusal("Claude Code isn't signed in on your PC."))
-    let login = 0
-    try {
-      login = statSync(join(configDir(), '.credentials.json')).mtimeMs
-    } catch {
-      // Signed in some other way.
-    }
+    const login = loginAt()
     if (!this.known || this.known.login !== login || Date.now() - this.known.at > MODELS_FOR) {
       const models = this.askModels()
       const known = { login, at: Date.now(), models }
@@ -283,7 +298,49 @@ export class Runs implements PhoneRuns {
     return this.known.models
   }
 
+  // What is left of the plan. Claude Code asks Anthropic; no message is sent.
+  plan(): Promise<Plan> {
+    if (this.isSwitching) return Promise.reject(new RunRefusal('Accounts are being switched. Try again in a moment.'))
+    if (!this.hasLogin()) return Promise.reject(new RunRefusal("Claude Code isn't signed in on your PC."))
+    const login = loginAt()
+    if (!this.knownPlan || this.knownPlan.login !== login || Date.now() - this.knownPlan.at > PLAN_FOR) {
+      const plan = this.askClaudeCode(q => q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }).then(toPlan), "Claude Code didn't tell its limits. Try again.")
+      const known = { login, at: Date.now(), plan }
+      this.knownPlan = known
+      plan.catch(() => {
+        if (this.knownPlan === known) this.knownPlan = undefined
+      })
+    }
+
+    return this.knownPlan.plan
+  }
+
+  tokens(): Promise<Tokens> {
+    if (!this.counted || Date.now() - this.counted.at > TOKENS_FOR) {
+      const counted = { at: Date.now(), tokens: countTokens() }
+      this.counted = counted
+      counted.tokens.catch(() => {
+        if (this.counted === counted) this.counted = undefined
+      })
+    }
+
+    return this.counted.tokens
+  }
+
   private async askModels(): Promise<Model[]> {
+    const found = await this.askClaudeCode(q => q.supportedModels(), "Claude Code didn't list its models. Try again.")
+    const models = found.map(m => {
+      // "Opus 5.6 · For complex work · $4/$20 per Mtok"
+      const [first = '', second] = m.description.split(' · ')
+      const isNamed = second !== undefined && first.startsWith(m.displayName)
+      return { value: m.value, id: m.resolvedModel, name: isNamed ? first : m.displayName, about: isNamed ? second : first, efforts: m.supportsEffort ? EFFORTS.filter(e => m.supportedEffortLevels?.includes(e)) : [] }
+    })
+    // "Default" says nothing when the same model has a row of its own.
+    return models.filter(m => m.value !== 'default' || !models.some(o => o !== m && o.id === m.id))
+  }
+
+  // Starts Claude Code for a question to itself, not to Claude.
+  private async askClaudeCode<T>(what: (q: Query) => Promise<T>, tooLate: string): Promise<T> {
     let end!: () => void
     const ended = new Promise<void>(done => (end = done))
     async function* nothing(): AsyncGenerator<SDKUserMessage> {
@@ -295,16 +352,8 @@ export class Runs implements PhoneRuns {
     })
     let timer: NodeJS.Timeout | undefined
     try {
-      const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new RunRefusal("Claude Code didn't list its models. Try again.")), 15_000)))
-      const found = await Promise.race([asking.supportedModels(), late])
-      const models = found.map(m => {
-        // "Opus 5.6 · For complex work · $4/$20 per Mtok"
-        const [first = '', second] = m.description.split(' · ')
-        const isNamed = second !== undefined && first.startsWith(m.displayName)
-        return { value: m.value, id: m.resolvedModel, name: isNamed ? first : m.displayName, about: isNamed ? second : first, efforts: m.supportsEffort ? EFFORTS.filter(e => m.supportedEffortLevels?.includes(e)) : [] }
-      })
-      // "Default" says nothing when the same model has a row of its own.
-      return models.filter(m => m.value !== 'default' || !models.some(o => o !== m && o.id === m.id))
+      const late = new Promise<never>((_, no) => (timer = setTimeout(() => no(new RunRefusal(tooLate)), 15_000)))
+      return await Promise.race([what(asking), late])
     } finally {
       clearTimeout(timer)
       end()
@@ -383,6 +432,7 @@ export class Runs implements PhoneRuns {
   private start(chat: string, run: Run, cwd: string, isKnown: boolean, { model, effort, mode }: { model?: string; effort?: Effort; mode?: string }) {
     const first = run.messages[0]!
     run.isPlanning = mode === 'plan'
+    const { name } = this.fresh.get(chat) ?? {}
     async function* prompts(): AsyncGenerator<SDKUserMessage> {
       let next: Queued | undefined = first
       while (next) {
@@ -394,7 +444,7 @@ export class Runs implements PhoneRuns {
       prompt: prompts(),
       options: {
         cwd,
-        ...(isKnown ? { resume: chat } : { sessionId: chat }),
+        ...(isKnown ? { resume: chat } : { sessionId: chat, ...(name ? { title: name } : {}) }),
         env: this.env(),
         includePartialMessages: true,
         systemPrompt: { type: 'preset', preset: 'claude_code' },
@@ -405,6 +455,8 @@ export class Runs implements PhoneRuns {
         askWhenAutoModeCannotCheck: true,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
+        // One started this way starts no more of them, so they can't multiply.
+        ...(this.index.started.of(chat) ? {} : { mcpServers: { phone: this.starter(chat, run, cwd, { model, effort }) } }),
         canUseTool: (name, input, about) => this.ask(chat, run, name, input, about),
         spawnClaudeCodeProcess: o => {
           const child = this.spawn(o)
@@ -415,6 +467,39 @@ export class Runs implements PhoneRuns {
     })
     this.watch ??= setInterval(() => void this.lookForPc(), WATCH_EVERY)
     void this.follow(chat, run)
+  }
+
+  // Lets Claude start a session of its own beside this one, as it can in the
+  // Claude app. The phone is asked first, like for anything else.
+  private starter(chat: string, run: Run, cwd: string, like: { model?: string; effort?: Effort }) {
+    const say = (text: string, isError = false) => ({ content: [{ type: 'text' as const, text }], isError })
+    const start = tool(
+      'start_session',
+      'Start a separate Claude Code session in this folder. It shows up nested under this chat on the phone of the user, who can open it and talk to it. Use it when the user asks for separate or parallel work, or for a task that stands on its own. It knows nothing of this conversation and nothing comes back here, so the prompt must be complete. It works in the same folder: never let two sessions change the same files.',
+      { title: z.string().min(1).max(80).describe('A short name for the task'), prompt: z.string().min(1).max(50_000).describe('The whole task: what to do, where, and what done looks like') },
+      async ({ title, prompt }) => {
+        if (run.isStopping || run.isEnding) return say('This chat is being stopped.', true)
+        if (run.isPlanning) return say('Not while planning. Go on once the plan is approved.', true)
+        if (run.started >= MAX_STARTED) return say(`No more than ${MAX_STARTED} sessions can be started at a time. Do the rest here.`, true)
+        run.started++
+        const id = randomUUID()
+        const name = title.replace(/\s+/g, ' ').trim() || 'New session'
+        this.index.started.add(id, chat)
+        this.fresh.set(id, { path: cwd, title: name, name, at: Date.now(), like })
+        try {
+          const message = randomUUID()
+          await this.sendWhole(id, message, async () => ({ id: message, text: prompt, files: [], isHeld: false, content: await this.uploads.toContent(prompt, []) }))
+        } catch (e) {
+          run.started--
+          this.fresh.delete(id)
+          this.index.started.remove(id)
+          return say(`Not started: ${(e as Error).message}`, true)
+        }
+        return say(`Started "${name}" as session ${id}. The user sees it under this chat.`)
+      },
+    )
+
+    return createSdkMcpServer({ name: 'phone', tools: [start], alwaysLoad: true })
   }
 
   private async follow(chat: string, run: Run) {

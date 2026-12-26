@@ -101,7 +101,7 @@ async function main() {
     const said = found.helper.command.split(/dist[\\/]server\.mjs"?/)[1].match(/[^\s"]+/g) ?? []
     // On to a command line again, so only what is plainly harmless.
     args = said.filter(a => /^[\w:/.=-]+$/.test(a))
-    console.log('  Waiting for running answers to finish. Close this window to call the restart off.')
+    console.log('\n  Claude Phone restarts when running answers are finished.\n  Your phone stays paired. Close this window to call it off.')
     let quiet = 0
     for (const end = Date.now() + WAIT; quiet < 2; await sleep(1500)) {
       if (Date.now() > end) {
@@ -128,7 +128,6 @@ async function main() {
     for (let i = 0; i < 50 && isAlive(found.helper.id); i++) await sleep(100)
   }
 
-  console.log('  Starting Claude Phone.')
   const child = spawn('cmd.exe', [`/d /c ""${join(here, 'start.cmd')}" ${args.join(' ')}"`], { stdio: 'inherit', windowsVerbatimArguments: true })
   return new Promise(done => child.once('close', code => done(code ?? 0)))
 }

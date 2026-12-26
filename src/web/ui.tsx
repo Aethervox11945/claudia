@@ -8,6 +8,7 @@ export const PLUS = 'M10 4v12M4 10h12'
 export const CROSS = 'm5.5 5.5 9 9M14.5 5.5l-9 9'
 export const PIN = 'M7.5 3.5h5l-.6 4.8 2.6 2.7v1.2h-9V11l2.6-2.7-.6-4.8ZM10 12.2v4.6'
 export const PEN = 'M4 16l.8-3.2L13.3 4.3a1.4 1.4 0 0 1 2 0l.4.4a1.4 1.4 0 0 1 0 2L7.2 15.2 4 16Z'
+export const BRANCH = 'M5 3.5v7A3.5 3.5 0 0 0 8.5 14H15M12 10.75 15.25 14 12 17.25'
 export const COPY = 'M9 7h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM4.5 13A1.5 1.5 0 0 1 3 11.5V5a2 2 0 0 1 2-2h6.5A1.5 1.5 0 0 1 13 4.5'
 
 export const Chevron = ({ isOpen = false }: { isOpen?: boolean }) => (
@@ -101,7 +102,6 @@ export function Sheet({ titleId, look = '', isStuck = false, onClose, children }
     if (!drag.current) return
     drag.current = undefined
     if (!isStuck && e.type === 'pointerup' && (by > 110 || (by > 24 && speed > 0.5))) {
-      buzz()
       return onClose()
     }
     el.style.transform = ''
@@ -126,6 +126,8 @@ export function Sheet({ titleId, look = '', isStuck = false, onClose, children }
         if (!d) return
         const by = Math.max(0, e.clientY - d.y) / (isStuck ? 6 : 1)
         d.speed = (by - d.by) / Math.max(1, e.timeStamp - d.at)
+        // Felt where letting go would close it, on the way there and back.
+        if (!isStuck && by > 110 !== d.by > 110) buzz('tick')
         Object.assign(d, { by, at: e.timeStamp })
         dialog.current!.style.transform = `translateY(${by}px)`
       }}

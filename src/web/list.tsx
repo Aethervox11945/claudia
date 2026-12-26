@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import type { Chat } from '../shared/types'
 import { ChatActions } from './actions'
+import { InstallCard } from './install'
 import { useHold } from './native'
 import { startIn } from './new'
 import { usePins } from './pins'
 import { toProjects, whenText } from './rows'
-import type { Project } from './rows'
+import type { Family, Project } from './rows'
 import { CROSS, Fold, Icon, Loading, Offline, PIN, PLUS } from './ui'
 
 const FEW = 5
 const MORE = 20
+const NESTED = 3
 const SAVED = 'projects'
 
 // Which projects someone opened or closed by hand.
@@ -39,10 +41,27 @@ function ChatRow({ chat, about }: { chat: Chat; about?: string }) {
   )
 }
 
+// A chat, and under it what was started from it.
+function FamilyRows({ family: { chat, nested } }: { family: Family }) {
+  const [isAll, setAll] = useState(false)
+  const shown = isAll ? nested : nested.slice(0, NESTED)
+  return (
+    <>
+      <ChatRow chat={chat} />
+      {nested.length > 0 && (
+        <div class="nested" role="group" aria-label={`Started from ${chat.title}`}>
+          {shown.map(c => <ChatRow key={c.id} chat={c} />)}
+          {nested.length > shown.length && <button class="more" onClick={() => setAll(true)}>Show {nested.length - shown.length} more</button>}
+        </div>
+      )}
+    </>
+  )
+}
+
 function ProjectGroup({ project, isOpen, onToggle }: { project: Project; isOpen: boolean; onToggle: () => void }) {
   const [shown, setShown] = useState(FEW)
-  const { name, hint, chats, state } = project
-  const left = chats.length - shown
+  const { name, hint, chats, families, state } = project
+  const left = families.length - shown
   return (
     <section class="project">
       <div class="project-head">
@@ -65,7 +84,7 @@ function ProjectGroup({ project, isOpen, onToggle }: { project: Project; isOpen:
       </div>
       <Fold isOpen={isOpen} look="project-chats">
         {() => <>
-          {chats.slice(0, shown).map(c => <ChatRow key={c.id} chat={c} />)}
+          {families.slice(0, shown).map(f => <FamilyRows key={f.chat.id} family={f} />)}
           {left > 0 && <button class="more" onClick={() => setShown(n => n + MORE)}>Show {Math.min(left, MORE)} more</button>}
         </>}
       </Fold>
@@ -112,6 +131,7 @@ export function List({ chats, isOnline }: { chats: Map<string, Chat> | undefined
       </header>
       {!isOnline && <Offline />}
       <main class="scroll home">
+        {!isSearching && <InstallCard />}
         {!chats && isOnline && <Loading what="Loading your chats" />}
         {chats && chats.size === 0 && <p class="hint">No chats yet. Start Claude Code on your PC and the chat shows up here.</p>}
         {chats && chats.size > 0 && projects.length === 0 && <p class="hint">No chat matches “{query.trim()}”.</p>}

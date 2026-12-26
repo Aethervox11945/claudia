@@ -281,6 +281,16 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       return
     }
 
+    if (url.pathname === '/api/plan') {
+      json(req, res, 200, await runs.plan())
+      return
+    }
+
+    if (url.pathname === '/api/tokens') {
+      json(req, res, 200, await runs.tokens())
+      return
+    }
+
     if (url.pathname === '/api/folders') {
       await index.refresh()
       json(req, res, 200, { folders: index.folders() })

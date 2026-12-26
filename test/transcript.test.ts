@@ -8,7 +8,7 @@ import { projectOf } from '../src/server/chats'
 import { cleanPrompt, parseLine } from '../src/server/parse'
 import { Follower, readImage, readLine, readPage } from '../src/server/transcript'
 import type { Chat, Item } from '../src/shared/types'
-import { openQuestion, readAnswer, toProjects, toRows } from '../src/web/rows'
+import { familyOf, openQuestion, readAnswer, toProjects, toRows } from '../src/web/rows'
 import { bookkeeping, calls, picture, prompt, queued, returns, says, toText, withImages } from './lines'
 
 const dir = mkdtempSync(join(tmpdir(), 'phone-t-'))
@@ -229,4 +229,18 @@ test('chats are sorted into projects', () => {
     ['api', undefined, 'closed', ['e']],
     ['Shop', 'in Code', 'working', ['c', 'b', 'a']],
   ])
+})
+
+test('sessions are listed under the chat they were started from', () => {
+  const chat = (id: string, at: number, parent?: string, state: Chat['state'] = 'closed', project = 'C:\\code\\shop'): Chat =>
+    ({ id, title: id, folder: project.split('\\').at(-1)!, project, path: project, at, state, isPhone: false, ...(parent ? { parent } : {}) })
+  const all = [chat('a', 9), chat('b', 1), chat('c', 2, 'b', 'waiting', 'C:\\code\\api'), chat('d', 3, 'c'), chat('e', 4, 'gone'), chat('f', 5, 'g'), chat('g', 6, 'f')]
+  const [shop, ...others] = toProjects(all)
+  assert.equal(others.length, 0)
+  assert.equal(shop!.name, 'shop')
+  // What needs an answer brings up its whole family.
+  assert.deepEqual(shop!.families.map(f => [f.chat.id, f.nested.map(c => c.id)]), [['b', ['c', 'd']], ['a', []], ['g', []], ['f', []], ['e', []]])
+  const byId = new Map(all.map(c => [c.id, c]))
+  for (const id of ['b', 'c', 'd']) assert.deepEqual(familyOf(id, byId).map(c => c.id), ['b', 'c', 'd'])
+  assert.deepEqual(familyOf('a', byId).map(c => c.id), ['a'])
 })

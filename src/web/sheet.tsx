@@ -79,7 +79,7 @@ export function AskSheet({ chat, folder, ask, left }: { chat: string; folder: st
       <div class="sheet-body" tabIndex={0}>
         {ask.kind === 'tool' && <>
           {ask.purpose && <p>Claude says: {ask.purpose}</p>}
-          <Code text={ask.detail} label={/ run this command/.test(ask.title) ? 'Command' : ask.diff ? 'File' : 'Details'} />
+          <Code text={ask.detail} label={/ run this command/.test(ask.title) ? 'Command' : ask.diff ? 'File' : / start a new session/.test(ask.title) ? 'Its task' : 'Details'} />
           {ask.diff && ask.diff.length > 0 && <Diff lines={ask.diff} />}
           {ask.hidden > 0 && <p class="error">{ask.hidden} more lines are not shown here. Look at them on your PC before you allow this.</p>}
           {ask.notes.map(n => <p class="fact">{n}</p>)}

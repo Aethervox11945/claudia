@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { highlight } from './highlight'
+import { buzz } from './native'
 import { Sheet } from './ui'
 
 export async function copy(text: string): Promise<boolean> {
@@ -39,6 +40,7 @@ function useCopy(text: string, ms: number) {
   useEffect(() => () => clearTimeout(timer.current), [])
   const run = async () => {
     const isDone = await copy(text)
+    if (isDone) buzz('done')
     setCopied(isDone)
     setSelecting(!isDone)
     clearTimeout(timer.current)
@@ -117,7 +119,7 @@ export function SelectSheet({ text, onClose }: { text: string; onClose: () => vo
   }, [])
 
   const onCopy = async () => {
-    if (await copy(part)) onClose()
+    if (await copy(part)) (buzz('done'), onClose())
     else setSaid("Your browser didn't allow copying. Hold the selected text and choose Copy.")
   }
 

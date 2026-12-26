@@ -4,7 +4,25 @@ import { useRef } from 'preact/hooks'
 // the browser's own menus and gestures.
 
 const OFF = 'no-vibration'
-const FEEL = { tap: 12, done: [12, 70, 18], alert: [30, 80, 30] }
+// Short and sharp, or it feels cheap: a motor needs about 10 ms to be felt, and
+// past 25 it rattles. What matters more has a rhythm, never more force.
+const FEEL = {
+  // Moving about: a row, a fold, a choice.
+  tick: 8,
+  // A button that does something.
+  tap: 12,
+  // Press and hold, sending, stopping: a little weight.
+  firm: 18,
+  on: [8, 45, 14],
+  off: 10,
+  done: [10, 65, 16],
+  error: [16, 45, 16, 45, 22],
+  // Claude needs you.
+  alert: [18, 90, 24],
+}
+type Feel = keyof typeof FEEL
+const WEIGHT: Record<Feel, number> = { tick: 0, tap: 1, off: 1, on: 1, firm: 2, done: 3, error: 4, alert: 4 }
+const SPACE = 60
 
 const hasMotor = () => typeof navigator.vibrate === 'function' && navigator.maxTouchPoints > 0
 // iPhones have no vibration for pages, but Safari's own switch ticks.
@@ -42,20 +60,34 @@ function tick() {
   knob.click()
 }
 
-export function buzz(feel: keyof typeof FEEL = 'tap') {
-  if (!isVibrating()) return
+let last = { at: -SPACE, weight: 0 }
+export function buzz(feel: Feel = 'tap') {
+  if (!isVibrating() || document.visibilityState === 'hidden') return
+  // Two at once blur into one long rattle: the one that matters more wins.
+  const now = performance.now()
+  const weight = WEIGHT[feel]
+  if (now - last.at < SPACE && weight <= last.weight) return
+  last = { at: now, weight }
   if (hasMotor()) navigator.vibrate(FEEL[feel])
   else if (hasSwitch()) tick()
 }
 
 export const isCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
-const FELT = '.button, .choice, .send, .stop, .tool, .fold, .menu-row, .start, .new-chat, .switch, .project-head button, .levels input, .tap, .copy, .copy-line button'
+// The first that fits. Copying and switches answer for themselves.
+const FELT: [string, Feel | undefined][] = [
+  ['.switch, .tap, .copy, .copy-line button', undefined],
+  ['.send, .stop, .button.danger', 'firm'],
+  ['.button, .menu-row, .new-chat, .start, .attach, .tool, .held-line button, .asking', 'tap'],
+  ['button, a[href], input[type=radio], input[type=checkbox]', 'tick'],
+]
 
 export function feelNative() {
   const isTouch = matchMedia('(pointer: coarse)')
   document.addEventListener('click', e => {
-    if (e.isTrusted && (e.target as Element).closest?.(FELT)) buzz()
+    if (!e.isTrusted) return
+    const feel = FELT.find(([where]) => (e.target as Element).closest?.(where))?.[1]
+    if (feel) buzz(feel)
   }, true)
   // Typing keeps the menu to paste from.
   document.addEventListener('contextmenu', e => {
@@ -78,7 +110,7 @@ export function useHold(act: () => void) {
       Object.assign(hold, { x: e.clientX, y: e.clientY })
       hold.timer = setTimeout(() => {
         hold.isHeld = true
-        buzz()
+        buzz('firm')
         act()
       }, 430)
     },

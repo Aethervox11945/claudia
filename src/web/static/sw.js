@@ -9,18 +9,23 @@ addEventListener('push', e => {
   } catch {
     // Shown without details: every push must show something.
   }
-  e.waitUntil(registration.showNotification(news.title || 'Claude Phone', {
+  const show = registration.showNotification(news.title || 'Claude Phone', {
     body: news.body || 'Open the app to see what is new',
     tag: news.chat || 'test',
     renotify: true,
-    icon: '/icon-192.png',
-    badge: '/icon-badge.png',
+    timestamp: news.at || Date.now(),
+    // The same rhythm as in the app.
+    vibrate: news.kind === 'done' ? [10, 65, 16] : [18, 90, 24],
+    icon: '/icon-192.png?v=2',
+    badge: '/icon-badge.png?v=2',
     data: { chat: news.chat },
-  }))
+  })
+  e.waitUntil(show.then(() => registration.getNotifications()).then(all => navigator.setAppBadge?.(all.length)).catch(() => undefined))
 })
 
 addEventListener('notificationclick', e => {
   e.notification.close()
+  registration.getNotifications().then(all => all.length || navigator.clearAppBadge?.()).catch(() => undefined)
   const chat = e.notification.data?.chat
   const hash = chat ? `#/chat/${chat}` : '#/'
   e.waitUntil((async () => {

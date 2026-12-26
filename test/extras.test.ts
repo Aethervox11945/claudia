@@ -267,3 +267,13 @@ test('a question a closed session left open can be answered with a message', asy
   const { items } = (await call(`/api/chats/${id}/messages`)).body
   assert.deepEqual(items.slice(-2).map((i: any) => i.text), ['Which color?\nBlue', 'Fine.'])
 })
+
+test('the plan and the tokens are only for paired devices, and ask Claude nothing', async () => {
+  asked = []
+  for (const path of ['/api/plan', '/api/tokens']) assert.equal((await fetch(origin + path)).status, 401)
+  const [plan, tokens] = await Promise.all([call('/api/plan'), call('/api/tokens')])
+  assert.deepEqual([plan.status, plan.body.hasLimits, plan.body.limits], [200, false, []])
+  assert.equal(tokens.status, 200, JSON.stringify(tokens.body))
+  assert.equal(tokens.body.days.length, 30)
+  assert.equal(asked.length, 0)
+})

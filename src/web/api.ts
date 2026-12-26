@@ -1,4 +1,6 @@
-import type { Approval, Account, Append, Chat, Choice, Delta, Device, Folder, Item, Model, Outgoing, Page, RunChange, Settings } from '../shared/types'
+import type { Approval, Account, Append, Chat, Choice, Delta, Device, Folder, Item, Model, Outgoing, Page, Plan, RunChange, Settings, Tokens } from '../shared/types'
+
+import { buzz } from './native'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -14,8 +16,12 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+// What someone asked for and didn't get can be felt.
 const post = (path: string, body: object) =>
-  call<unknown>(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-claude-phone': '1' }, body: JSON.stringify(body) })
+  call<unknown>(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-claude-phone': '1' }, body: JSON.stringify(body) }).catch(e => {
+    buzz('error')
+    throw e
+  })
 
 export const checkPaired = () => call<unknown>('/api/devices')
 
@@ -48,6 +54,10 @@ export const loadApproval = () => call<{ mode: Approval }>('/api/approval').then
 export const saveApproval = (mode: Approval) => post('/api/approval', { mode })
 
 export const loadModels = () => call<{ models: Model[] }>('/api/models').then(m => m.models)
+
+export const loadPlan = () => call<Plan>('/api/plan')
+
+export const loadTokens = () => call<Tokens>('/api/tokens')
 
 export const loadSettings = (chat: string) => call<Settings>(`/api/chats/${chat}/settings`)
 

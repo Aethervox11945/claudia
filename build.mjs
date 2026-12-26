@@ -1,7 +1,7 @@
 import { build } from 'esbuild'
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
-import { badge, icon } from './icons.mjs'
+import { badge, icon, iconSvg } from './icons.mjs'
 
 // --try builds the app aside, to see whether it works.
 const out = process.argv.includes('--try') ? 'node_modules/.claude-phone-try' : 'dist'
@@ -31,6 +31,7 @@ cpSync('src/web/static', `${out}/web`, { recursive: true })
 // iOS and Android cut the corners of the full ones themselves.
 for (const [name, pixels, isFull] of [['icon-180', 180, true], ['icon-192', 192, false], ['icon-512', 512, false], ['icon-full', 512, true]]) writeFileSync(`${out}/web/${name}.png`, icon(pixels, isFull))
 writeFileSync(`${out}/web/icon-badge.png`, badge(96))
+writeFileSync(`${out}/web/icon.svg`, iconSvg())
 
 const size = ['app.js', 'style.css', 'index.html'].reduce((sum, f) => sum + gzipSync(readFileSync(`${out}/web/${f}`)).length, 0)
 console.log(`App code: ${(size / 1024).toFixed(1)} KB gzipped`)

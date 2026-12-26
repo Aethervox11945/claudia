@@ -119,6 +119,7 @@ function describeTool(name: string, input: Json): { label: string; detail: strin
     case 'ExitPlanMode':
       return { label: 'Proposed a plan', detail: String(input.plan ?? '') }
     default: {
+      if (/^mcp__.+__start_session$/.test(name) && (input.title || input.prompt)) return { label: `New session: ${String(input.title ?? 'Untitled')}`, detail: String(input.prompt ?? '') }
       const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
       return { label: mcp ? `Used ${mcp[2]!.replace(/[_-]+/g, ' ')}` : `Used ${name}`, detail: json() }
     }

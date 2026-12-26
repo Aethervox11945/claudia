@@ -34,6 +34,8 @@ export async function clearNotifications(chat: string) {
   if (!('serviceWorker' in navigator)) return
   const shown = await (await navigator.serviceWorker.getRegistration())?.getNotifications?.({ tag: chat })
   shown?.forEach(n => n.close())
+  const left = await (await navigator.serviceWorker.getRegistration())?.getNotifications?.()
+  if (!left?.length) await (navigator as { clearAppBadge?: () => Promise<void> }).clearAppBadge?.()
 }
 
 type State = 'checking' | 'install' | 'unable' | 'blocked' | 'off' | 'on'
@@ -83,8 +85,8 @@ export function Notifications({ isOnline }: { isOnline: boolean }) {
   return (
     <section>
       <h2>Notifications</h2>
-      <p class="sub">When Claude needs your answer or finishes, on this device. They show the chat's title and folder.</p>
-      {state === 'install' && <p>Add Claude Phone to your Home Screen first: tap Share, then Add to Home Screen. Open it from there and come back to this page.</p>}
+      <p class="sub">When Claude needs your answer or finishes, on this device. They show the chat's name and the start of Claude's answer, never a command.</p>
+      {state === 'install' && <p>Install the app first, with the button above. Open it from your Home Screen and come back to this page.</p>}
       {state === 'unable' && <p>This browser can't show notifications from Claude Phone.</p>}
       {state === 'blocked' && <p>Notifications are blocked. Allow them for Claude Phone in your phone's settings, then open the app again.</p>}
       {state === 'off' && <button class="button main" disabled={!isOnline || busy !== undefined} onClick={() => void turnOn()}>{busy ? 'Turning on' : 'Turn on notifications'}</button>}

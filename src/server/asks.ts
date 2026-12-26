@@ -5,6 +5,7 @@ import { base, inputDiff, questionsIn } from './parse'
 import type { Json } from './parse'
 
 const MAX_DIFF = 3000
+const START = 'mcp__phone__start_session'
 
 // Characters that hide, or reorder what is on screen, are spelled out: what
 // someone approves must be what they see.
@@ -28,7 +29,7 @@ export function describeScope(updates: PermissionUpdate[]): string {
   return reveal(
     updates
       .flatMap(u => {
-        if (u.type === 'addRules') return u.rules.map(r => (r.ruleContent ? r.ruleContent.replace(/:\*$/, ' (with anything after it)') : `every use of ${r.toolName}`))
+        if (u.type === 'addRules') return u.rules.map(r => (r.ruleContent ? r.ruleContent.replace(/:\*$/, ' (with anything after it)') : r.toolName === START ? 'starting more sessions, up to 5 in all' : `every use of ${r.toolName}`))
         if (u.type === 'setMode') return ['every file edit in this project']
         if (u.type === 'addDirectories') return u.directories.map(d => `files in ${d}`)
         return []
@@ -45,6 +46,7 @@ function titleOf(name: string, input: Json): string {
   if (name === 'Read') return `Allow Claude to read ${file}?`
   if (name === 'WebFetch') return 'Allow Claude to open this web page?'
   if (name === 'WebSearch') return 'Allow Claude to search the web?'
+  if (name === START) return 'Allow Claude to start a new session?'
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name)
 
   return mcp ? `Allow Claude to use ${mcp[2]} from ${mcp[1]}?` : `Allow Claude to use ${name}?`
@@ -82,6 +84,10 @@ export function toAsk(name: string, input: Json, about: AskContext): Ask {
     const { file_path: _f, notebook_path: _n, content: _c, old_string: _o, new_string: _s, edits: _e, ...others } = input
     detail = path
     rest = others
+  } else if (name === START && typeof input.prompt === 'string') {
+    const { prompt, title, ...others } = input
+    detail = prompt
+    rest = { Name: title, ...others }
   } else {
     detail = JSON.stringify(input, null, 2)
     rest = {}

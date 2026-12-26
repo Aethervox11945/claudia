@@ -9,7 +9,7 @@ import { forThisRun, reveal, toAsk } from '../src/server/asks'
 import { ChatIndex } from '../src/server/chats'
 import { claudeEnv, isSignedIn, Runs } from '../src/server/runs'
 import { readPage } from '../src/server/transcript'
-import type { Ask, RunView } from '../src/shared/types'
+import type { Chat, Ask, RunView } from '../src/shared/types'
 import { isolatedEnv, startMockApi } from './mock-api'
 import type { Block } from './mock-api'
 import { prompt, says, toText } from './lines'
@@ -51,6 +51,7 @@ function reply(body: any): Block[] {
   const text = blocks.map(b => b.text ?? '').join('\n')
   const run = /do: run (.+)/.exec(text)?.[1]
   if (run) return [use('Bash', { command: run, description: 'Do a thing' })]
+  if (text.includes('do: start')) return [use('mcp__phone__start_session', { title: 'Side  task', prompt: 'do: talk about the side' })]
   if (text.includes('do: write')) return [use('Write', { file_path: join(cwd, 'w.txt'), content: 'w\n' })]
   if (text.includes('do: ask')) return [use('AskUserQuestion', { questions: [{ question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Red', description: '' }, { label: 'Blue', description: '' }] }] })]
   if (text.includes('do: plan')) {
@@ -407,4 +408,43 @@ test('a chat that plans keeps to it, and goes on as chosen after a yes', async (
 test('a run never gets more than its own, temporary permissions', () => {
   const rule = { type: 'addRules' as const, rules: [{ toolName: 'Bash', ruleContent: 'ls' }], behavior: 'allow' as const, destination: 'userSettings' as const }
   assert.deepEqual(forThisRun([rule, { type: 'setMode', mode: 'bypassPermissions', destination: 'session' }, { type: 'setMode', mode: 'auto', destination: 'session' }, { ...rule, behavior: 'deny' }, { type: 'removeRules', rules: rule.rules, behavior: 'deny', destination: 'session' }]), [{ ...rule, destination: 'session' }])
+})
+
+test('Claude can start a session, once the phone allows it, and it is nested', async () => {
+  const id = await newChat()
+  await send(id, 'do: start')
+  const ask = await askOf(id)
+  assert.ok(ask.kind === 'tool')
+  assert.equal(ask.title, 'Allow Claude to start a new session?')
+  assert.equal(ask.detail, 'do: talk about the side')
+  assert.ok(ask.notes.some(n => n.includes('Side')))
+  assert.equal((await index.refresh()).some(c => c.parent === id), false)
+  runs.answer(id, ask.id, 'allow', '', {})
+  let side: Chat | undefined
+  for (let i = 0; i < 200 && !side; i++) {
+    side = (await index.refresh()).find(c => c.parent === id)
+    if (!side) await new Promise(r => setTimeout(r, 25))
+  }
+  assert.ok(side)
+  assert.equal(side.title, 'Side task')
+  await Promise.all([ended(id), ended(side.id)])
+  await index.refresh()
+  assert.ok(index.pathOf(side.id))
+  assert.equal(index.get(side.id)!.title, 'Side task')
+  assert.equal(index.get(side.id)!.parent, id)
+  assert.equal(index.get(side.id)!.path, cwd)
+  const call = (await items(id)).find(i => i.k === 'tool')!
+  assert.ok(call.k === 'tool' && call.label === 'New session: Side  task')
+  assert.ok((await items(id)).some(i => i.k === 'result' && i.text.includes(side.id)))
+  // It can't start more of its own.
+  const tools = asked.filter(b => JSON.stringify(b.messages).includes('do: talk about the side') && !JSON.stringify(b.messages).includes('do: start'))
+  assert.ok(tools.length > 0 && tools.every(b => !JSON.stringify(b.tools ?? []).includes('start_session')))
+})
+
+test('a session that was not allowed is not started', async () => {
+  const id = await newChat()
+  await send(id, 'do: start')
+  runs.answer(id, (await askOf(id)).id, 'deny', '', {})
+  await ended(id)
+  assert.equal((await index.refresh()).some(c => c.parent === id), false)
 })

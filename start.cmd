@@ -3,6 +3,8 @@ rem Double-click to start Claude Phone. The first start also installs what it ne
 setlocal
 title Claude Phone
 cd /d "%~dp0"
+echo.
+echo   Starting Claude Phone. One moment...
 
 node -e "process.exit(Number(process.versions.node.split('.')[0]) >= 20 ? 0 : 1)" 2>nul
 if errorlevel 1 (
@@ -15,7 +17,10 @@ if errorlevel 1 (
 rem The copy tells whether what is installed still fits.
 fc /b package-lock.json node_modules\.claude-phone-lock >nul 2>nul
 if errorlevel 1 (
-  echo   Installing what Claude Phone needs. This can take a few minutes the first time.
+  echo.
+  echo   Installing what it needs. This can take a few minutes the first time.
+  echo   Phones you have paired stay paired.
+  echo.
   call npm install --no-audit --no-fund
   if errorlevel 1 (
     echo.

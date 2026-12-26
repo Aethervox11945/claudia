@@ -4,13 +4,32 @@ import type { ChatIndex } from './chats'
 import type { Live } from './live'
 import type { Push } from './push'
 import type { Runs } from './runs'
+import { readPage } from './transcript'
 
 type News = 'waiting' | 'done' | 'failed'
 
 const WORDS: Record<News, string> = {
-  waiting: 'Claude needs your answer',
+  waiting: 'Claude needs your answer on the PC',
   done: 'Claude has finished',
   failed: 'Claude stopped before it was done',
+}
+const MOST = 180
+
+// Claude's words as plain text, as short as a lock screen has room for.
+export function toPreview(markdown: string): string {
+  const text = markdown
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(/^\s*\|.*$/gm, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/(\*\*|__|`)/g, '')
+    .replace(/(^|\s)[*_](\S[^*_\n]*)[*_](?=\W|$)/g, '$1$2')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (text.length <= MOST) return text
+  const cut = text.slice(0, MOST)
+
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), MOST - 30)).replace(/[\s,;:.]+$/, '')}…`
 }
 
 type Watched = { asks: Set<string>; isStopping: boolean }
@@ -120,9 +139,25 @@ export class Notifier {
   private async sendTo(devices: ReturnType<Auth['subscribers']>, chat: string, news: News) {
     if (!this.index.get(chat)) await this.index.refresh()
     const known = this.index.get(chat)
-    // The command itself stays off the lock screen.
-    const message = { chat, title: known?.title ?? 'Claude Phone', body: `${WORDS[news]}${known?.folder ? ` in ${known.folder}` : ''}` }
+    const message = { chat, title: known?.title ?? 'Claude Phone', body: await this.wordsFor(chat, news), kind: news, at: Date.now() }
     await Promise.all(devices.map(d => this.deliver(d, message, chat.replace(/-/g, ''))))
+  }
+
+  // What Claude asks or said last. A command itself stays off the lock screen.
+  private async wordsFor(chat: string, news: News): Promise<string> {
+    if (news === 'waiting') {
+      const ask = this.runs.view(chat)?.asks[0]
+      if (ask?.kind === 'question') return toPreview(ask.questions[0]?.question ?? '') || 'Claude has a question'
+      if (ask?.kind === 'plan') return 'Claude has a plan ready for you'
+      if (ask) return ask.title
+    }
+    const path = this.index.pathOf(chat)
+    if (news === 'done' && path) {
+      const last = await readPage(path, undefined, 20).then(p => p.items.findLast(i => i.k === 'text' || i.k === 'user'), () => undefined)
+      if (last?.k === 'text') return toPreview(last.text) || WORDS.done
+    }
+
+    return WORDS[news]
   }
 
   private async deliver({ id, push }: ReturnType<Auth['subscribers']>[number], message: object, topic?: string) {

@@ -7,7 +7,6 @@ import type { Attached } from './attach'
 import { newId } from './ids'
 import { describe, ModelSheet } from './model'
 import type { Pick } from './model'
-import { buzz } from './native'
 import { Chevron, Icon, PLUS } from './ui'
 
 // Drafts and sent messages outlive a reload, per chat.
@@ -145,7 +144,6 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
       onSent(message)
     } catch (e) {
       write(chat, { ...read(chat), draft: text, sent: read(chat).sent.filter(m => m.id !== message.id) })
-      buzz('alert')
       setError(e instanceof ApiError ? e.message : "Not sent: can't reach your PC. Send it again when you're back online.")
     } finally {
       setSending(false)

@@ -15,7 +15,7 @@ import { Auth } from '../src/server/auth'
 import { ChatIndex } from '../src/server/chats'
 import { createHelper } from '../src/server/http'
 import { Live } from '../src/server/live'
-import { Notifier } from '../src/server/notify'
+import { Notifier, toPreview } from '../src/server/notify'
 import { isPushService, Push, seal, toSubscription } from '../src/server/push'
 import { Runs } from '../src/server/runs'
 import { isolatedEnv, startMockApi } from './mock-api'
@@ -125,16 +125,24 @@ test('a question and the end of a phone run are told, without the command', asyn
   assert.equal((await call('POST', `/api/chats/${CHAT}/send`, { id: randomUUID(), text: 'do: run' })).status, 200)
   await until(() => phone.got.length === 1, 'told about the question')
   const { message, headers, claims } = phone.got[0]!
-  assert.deepEqual(message, { chat: CHAT, title: 'Fix the till', body: 'Claude needs your answer in shop' })
+  assert.ok(!JSON.stringify(message).includes('top-secret'))
+  assert.ok(message.at > Date.now() - 60_000)
+  assert.deepEqual({ ...message, at: 0 }, { chat: CHAT, title: 'Fix the till', body: 'Allow Claude to run this command?', kind: 'waiting', at: 0 })
   assert.equal(headers.topic, CHAT.replace(/-/g, ''))
   assert.equal(claims.aud, phone.origin)
   assert.ok(claims.exp > Date.now() / 1000 && claims.exp <= Date.now() / 1000 + 86_400)
   const ask = runs.view(CHAT)!.asks[0]!.id
   await call('POST', `/api/chats/${CHAT}/answer`, { ask, choice: 'deny' })
   await until(() => phone.got.length === 2, 'told about the end')
-  assert.equal(phone.got[1]!.message.body, 'Claude has finished in shop')
+  assert.equal(phone.got[1]!.message.body, 'Done.')
   await pause(500)
   assert.equal(phone.got.length, 2)
+})
+
+test('an answer becomes a line of plain text', () => {
+  assert.equal(toPreview('## Result\n\nThe **first** search uses `cache_dir` now, see [the docs](https://x.example).\n\n```ts\nsecret()\n```\n- one\n- two'), 'Result The first search uses cache_dir now, see the docs. one two')
+  const long = toPreview('word '.repeat(100))
+  assert.ok(long.length <= 181 && long.endsWith('word…'))
 })
 
 test('nobody is told about what they stopped', async () => {
@@ -179,10 +187,10 @@ test('sessions on the PC: only what stays that way is told, once', async () => {
     await set('busy', 400)
     assert.equal(phone.got.length, 0)
     await set('waiting', 700)
-    assert.deepEqual(phone.got.map(g => g.message.body), ['Claude needs your answer in shop'])
+    assert.deepEqual(phone.got.map(g => g.message.body), ['Claude needs your answer on the PC'])
     await set('busy', 120)
     await set('idle', 700)
-    assert.deepEqual(phone.got.map(g => g.message.body), ['Claude needs your answer in shop', 'Claude has finished in shop'])
+    assert.deepEqual(phone.got.map(g => g.message.body), ['Claude needs your answer on the PC', 'Done.'])
   } finally {
     child.stdin!.end()
     rmSync(file, { force: true })

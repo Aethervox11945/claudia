@@ -17,6 +17,8 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest()
 const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(a, b)
 
 export class Auth {
+  // Hears of every change to the code or the devices.
+  onChange: (news?: { paired: string }) => void = () => undefined
   private devices: Device[] = []
   private code: { hash: Buffer; expiresAt: number; wrong: number } | undefined
 
@@ -46,6 +48,16 @@ export class Auth {
     return code
   }
 
+  // Until when the code can be used, if there is one.
+  get codeEndsAt() {
+    return this.code && this.now() < this.code.expiresAt ? this.code.expiresAt : undefined
+  }
+
+  dropCode() {
+    this.code = undefined
+    this.onChange()
+  }
+
   // The key for a device that brought the right code, or undefined.
   pair(code: string, name: string): string | undefined {
     if (!this.code) return undefined
@@ -54,13 +66,14 @@ export class Auth {
       return undefined
     }
     if (!same(sha256(code.toUpperCase().replace(/[^A-Z0-9]/g, '')), this.code.hash)) {
-      if (++this.code.wrong >= MAX_WRONG) this.code = undefined
+      if (++this.code.wrong >= MAX_WRONG) this.dropCode()
       return undefined
     }
     this.code = undefined
     const key = randomBytes(32).toString('base64url')
     this.devices.push({ id: randomUUID(), name: name.slice(0, 60) || 'Phone', hash: sha256(key).toString('hex'), addedAt: this.now() })
     this.save()
+    this.onChange({ paired: this.devices.at(-1)!.name })
 
     return key
   }
@@ -107,6 +120,7 @@ export class Auth {
     if (left.length === this.devices.length) return false
     this.devices = left
     this.save()
+    this.onChange()
 
     return true
   }

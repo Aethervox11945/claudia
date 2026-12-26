@@ -5,6 +5,7 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **Every chat, no setup:** all Claude Code chats on the PC are listed, whichever account started them. Watch them live, or start a new one in any project folder you've used before.
 - **Sorted by project:** each project is a folder with its chats inside. Tap **+** beside one to start a chat there. Worktrees Claude Code makes for a task are listed under their project.
 - **Pin and rename:** press and hold a chat, or tap **⋯** at its top. A new name shows on the PC too; pins are kept on this phone.
+- **Sessions Claude starts:** when Claude starts another session from a chat, it is listed under that chat, also when the Claude app started it. In a chat, the strip at the top switches between them with one tap. From the phone, Claude can start up to 5 at a time, and asks first unless you chose **Auto**.
 - **You stay in charge:** Claude asks before it runs a command or edits a file. The exact command or change is on the screen, with **Allow once**, **Allow for this run** and **Don't allow**, and a line to tell Claude what to do instead. What your Claude Code settings already allow runs without asking.
 - **Fewer questions:** tap the shield in the message box. **Ask** asks before every edit and command, **Edits** lets Claude create, change and delete files in the project, and **Auto** lets it work while Claude Code checks each action for risks. The choice is for everything you send from your phone, until you change it.
 - **One writer at a time:** a chat that is open on the PC can be read. To write in it, tap **Continue here**, which closes it on the PC first.
@@ -12,11 +13,13 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **Photos and files:** tap **+** beside the message box. Up to 10 per message, 25 MB each.
 - **Copy:** tap **Copy** on code, commands and Claude's messages. Tap a short snippet inside a sentence to copy just that. After copying a message, **Select a part** lets you pick just some of it.
 - **Press and hold a message** to copy it, select text or share it, or to edit and send one of yours again.
-- **Feels like an app:** popups can be dragged down to close, pictures zoom with two fingers, and the phone ticks when you tap, when Claude needs you and when it finishes. Turn the ticks off under **Settings**.
+- **Feels like an app:** popups can be dragged down to close, pictures zoom with two fingers, and light ticks answer your taps, with a rhythm of their own when Claude needs you or finishes. Turn them off under **Settings**.
 - **Questions:** when Claude offers choices, tap one or write your own answer.
 - **Model and effort:** tap the model name in the message box. Your choice holds for that chat.
 - **Accounts:** switch between the CLI logins saved by the account switcher. This changes the account for every Claude Code on the PC, but not for the Claude app.
-- **Notifications:** when Claude needs your answer or finishes.
+- **Plan and usage:** **Settings** shows your plan, how much of each limit is used and when it resets, and the tokens Claude Code used on this PC in the last 30 days.
+- **Appearance:** light or dark, the font of Claude's answers and the text size, for this phone.
+- **Notifications:** when Claude needs your answer or finishes, with the chat's name and the start of its answer.
 
 ## You need
 
@@ -29,10 +32,10 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 1. Double-click `start.cmd`. The first time, it installs about 430 MB inside this folder, mostly Claude Code itself.
 2. If it shows a Tailscale link, open it and agree. This is needed once.
 3. Scan the QR code with your phone.
-4. Add the page to your Home Screen and open it from there. On iPhone, notifications only work this way, and the app may ask for a code again: press **P** on the PC and type the new one.
+4. Tap **Install** at the top of the list and open the app from your Home Screen. If your QR scanner shows the page inside itself, open it in Chrome or Safari first. On iPhone, notifications only work in the installed app, and it may ask for a code again: press **P** on the PC and type the new one.
 5. Tap the person button, then **Turn on notifications**.
 
-Keep the window open while you use your phone, and the PC awake. **P** shows a new pairing code, **Q** quits.
+Keep the window open while you use your phone, and the PC awake. It says which phones are paired and which has the app open. Once your phone is paired there is nothing to scan any more: **P** shows a code for another phone, **H** hides it, **Q** quits.
 
 To restart, for example after an update, run `restart.cmd`. It also works from a chat on your phone: ask Claude to run it. It first checks that the new version starts, waits until all running answers are finished, and then opens a new window on the PC. Your phone stays paired.
 
@@ -43,9 +46,9 @@ Anyone with a paired phone can run commands on your PC, so keep it locked. If yo
 - The helper listens on this PC only. Tailscale brings your phone to it over HTTPS, and requests from the public internet are refused.
 - A pairing code works once, for 10 minutes, and stops after 5 wrong tries. Only a hash of each device's key is stored.
 - Login tokens are never sent to the phone or written to a log.
-- Notifications are encrypted for your phone. They show the chat's title and folder, never the command.
+- Notifications are encrypted for your phone. They show the chat's name and the start of Claude's answer or question, also on the lock screen, but never a command.
 
-Claude Phone keeps its own files in `claude-phone` inside your Claude folder, usually `C:\Users\<you>\.claude\claude-phone`: `devices.json` holds the paired devices, `push.json` the key for notifications, `uploads` the files you sent.
+Claude Phone keeps its own files in `claude-phone` inside your Claude folder, usually `C:\Users\<you>\.claude\claude-phone`: `devices.json` holds the paired devices, `push.json` the key for notifications, `uploads` the files you sent, `started.json` which session was started from which chat. To nest sessions of the Claude app, it reads which one started which from that app's own records, and nothing else from them.
 
 ## Good to know
 

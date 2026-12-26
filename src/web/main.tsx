@@ -6,9 +6,12 @@ import { ApiError, checkPaired, Connection, pair } from './api'
 import { ChatView } from './chat'
 import type { ChatHooks } from './chat'
 import { List } from './list'
-import { feelNative, isCalm } from './native'
+import { watchInstall } from './install'
+import { applyLook } from './look'
+import { buzz, feelNative, isCalm } from './native'
 import { NewChat } from './new'
 import { clearNotifications, keepPush } from './notifications'
+import { familyOf } from './rows'
 
 // Screens other than a chat.
 const SCREENS = ['accounts', 'new']
@@ -37,6 +40,7 @@ function Pair({ code: scanned, onPaired }: { code: string | undefined; onPaired:
     setError('')
     try {
       await pair(value, deviceName())
+      buzz('done')
       onPaired()
     } catch (e) {
       setError(e instanceof ApiError && e.status === 403 ? 'That code is wrong or has expired. Press P on your PC for a new one.' : "Can't reach your PC. Check that Claude Phone is running there.")
@@ -134,7 +138,7 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
       <div class={`screen ${open ? 'behind' : ''} ${how}`} inert={open !== undefined}><List chats={chats} isOnline={isOnline} /></div>
       {shown === 'new' && <div key="new" {...over}><NewChat isOnline={isOnline} /></div>}
       {shown === 'accounts' && <div key="accounts" {...over}><Accounts onUnpaired={() => { history.replaceState(null, '', '/'); onUnpaired() }} isOnline={isOnline} isRunning={[...(chats?.values() ?? [])].some(c => c.isPhone)} /></div>}
-      {shown && !SCREENS.includes(shown) && <div key={shown} {...over}><ChatView id={shown} chat={chats?.get(shown)} isOnline={isOnline} connection={connection} hooks={hooks} /></div>}
+      {shown && !SCREENS.includes(shown) && <div key={shown} {...over}><ChatView id={shown} chat={chats?.get(shown)} family={chats ? familyOf(shown, chats) : []} isOnline={isOnline} connection={connection} hooks={hooks} /></div>}
     </>
   )
 }
@@ -173,5 +177,7 @@ if (window.visualViewport) {
   visualViewport!.addEventListener('scroll', fit)
 }
 
+applyLook()
 feelNative()
+watchInstall()
 render(<App />, document.getElementById('app')!)

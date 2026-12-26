@@ -12,7 +12,7 @@ import { buzz, useHold } from './native'
 import { QuestionRow } from './question'
 import { AskSheet } from './sheet'
 import { TakeOver } from './takeover'
-import { Chevron, Fold, Icon, Loading, Offline, TopBar } from './ui'
+import { BRANCH, Chevron, Fold, Icon, Loading, Offline, TopBar } from './ui'
 import { openQuestion, summarize, toRows } from './rows'
 import type { Call, Row } from './rows'
 
@@ -199,11 +199,47 @@ function Working({ state, since }: { state: RunView['state']; since: number | un
   )
 }
 
-function RowView({ chat, row, openId, isNew, onSent }: { chat: string; row: Row; openId: string | undefined; isNew: boolean; onSent: () => void }) {
+// A session Claude started from here: a tap leads there.
+function SessionRow({ chat, call, family }: { chat: string; call: Call; family: Chat[] }) {
+  const said = call.result?.text ?? ''
+  const it = family.find(c => c.parent === chat && (said.includes(c.id) || (c.appId !== undefined && said.includes(c.appId))))
+  if (!it) return <CallLine chat={chat} call={call} />
+  return (
+    <a class="session-row" href={`#/chat/${it.id}`}>
+      <span class="choice-icon"><Icon d={BRANCH} /></span>
+      <span class="choice-text">{it.title}<span class="sub">{it.state === 'waiting' ? <span class="needs">Needs your answer</span> : it.state === 'working' ? 'Working in its own session' : 'Session started from here'}</span></span>
+      <Icon d="m7.5 4 6 6-6 6" />
+    </a>
+  )
+}
+
+// The chat this one came from and those beside it, one tap away.
+function Family({ id, family }: { id: string; family: Chat[] }) {
+  const strip = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = strip.current!
+    const it = el.querySelector<HTMLElement>('[aria-current]')
+    if (it) el.scrollLeft = it.offsetLeft - (el.clientWidth - it.offsetWidth) / 2
+  }, [id, family.length])
+  return (
+    <nav class="family" ref={strip} aria-label="Sessions that belong together">
+      {family.map((c, i) => (
+        <a key={c.id} href={`#/chat/${c.id}`} aria-current={c.id === id ? 'page' : undefined}
+          // In place of this one, so that Back leads to the list.
+          onClick={e => { e.preventDefault(); if (c.id !== id) location.replace(`#/chat/${c.id}`) }}>
+          <span>{c.state === 'working' && <span class="pulse" role="img" aria-label="Working" />}{c.state === 'waiting' && <i role="img" aria-label="Needs your answer" />}{i > 0 && c.state === 'closed' && <Icon d={BRANCH} />}<b>{c.title}</b></span>
+        </a>
+      ))}
+    </nav>
+  )
+}
+
+function RowView({ chat, row, openId, isNew, family, onSent }: { chat: string; family: Chat[]; row: Row; openId: string | undefined; isNew: boolean; onSent: () => void }) {
   // Decided once: what is there already doesn't arrive again.
   const [look] = useState(isNew ? 'arrive' : undefined)
   if (row.k === 'tools') return <div class={look}><Tools chat={chat} calls={row.calls} /></div>
   if (row.k === 'edit') return <div class={look}><Edit chat={chat} call={row.call} /></div>
+  if (row.k === 'session') return <div class={look}><SessionRow chat={chat} call={row.call} family={family} /></div>
   if (row.k === 'question') return <QuestionRow chat={chat} call={row.call} canAnswer={row.call.tool.id === openId} onSent={onSent} />
   if (row.item.k === 'user') return <Prompt chat={chat} item={row.item} />
   if (row.item.k === 'text') return <Answer chat={chat} text={row.item.text} />
@@ -215,9 +251,11 @@ type Data = { items: Item[]; cuts: Cut[]; start: number; more: boolean }
 
 export type ChatHooks = { append?: (a: Append) => void; reset?: () => void; run?: (run: RunView | null) => void; delta?: (d: Delta) => void }
 
-export function ChatView({ id, chat, isOnline, connection, hooks }: {
+export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
   id: string
   chat: Chat | undefined
+  // With those it belongs to, the first one first.
+  family: Chat[]
   isOnline: boolean
   connection: Connection
   hooks: ChatHooks
@@ -358,7 +396,7 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
   const isRunning = run !== null && run.state !== 'failed'
   const wasRunning = useRef(false)
   useEffect(() => {
-    if (wasRunning.current && !isRunning) buzz(run === null ? 'done' : 'alert')
+    if (wasRunning.current && !isRunning) buzz(run === null ? 'done' : 'error')
     wasRunning.current = isRunning
   }, [isRunning])
   const since = useMemo(() => data?.items.findLast(i => i.k === 'user')?.time, [data])
@@ -385,6 +423,7 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
       <TopBar title={chat?.title ?? 'Chat'} about={chat?.folder}>
         {chat && <button class="back end" aria-label="More for this chat" onClick={() => setMenu(true)}><Icon d="M4.5 10h.01M10 10h.01M15.5 10h.01" /></button>}
       </TopBar>
+      {family.length > 1 && <Family id={id} family={family} />}
       {!isOnline && <Offline />}
       <main class="scroll thread" ref={scroller} onScroll={onScroll}>
         {error && !data && <div class="hint"><p>{error}</p><button class="button" onClick={load}>Try again</button></div>}
@@ -393,7 +432,7 @@ export function ChatView({ id, chat, isOnline, connection, hooks }: {
           <div class="rows" ref={content}>
             {older === 'failed' && <button class="quiet" onClick={() => void loadOlder(true)}>Couldn't load older messages. Try again</button>}
             {data.more && older !== 'failed' && <p class="note">Loading older messages</p>}
-            {rows.filter(row => !(isAsking && row.k === 'question' && !row.call.result)).map(row => <RowView key={row.key} chat={id} row={row} openId={canAnswer ? openId : undefined} isNew={(row.k === 'tools' ? row.calls[0]!.tool.at : row.k === 'edit' || row.k === 'question' ? row.call.tool.at : row.item.at) >= opened.current} onSent={onSent} />)}
+            {rows.filter(row => !(isAsking && row.k === 'question' && !row.call.result)).map(row => <RowView key={row.key} chat={id} family={family} row={row} openId={canAnswer ? openId : undefined} isNew={(row.k === 'tools' ? row.calls[0]!.tool.at : row.k === 'edit' || row.k === 'question' || row.k === 'session' ? row.call.tool.at : row.item.at) >= opened.current} onSent={onSent} />)}
             {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine arrive">{m.text}<Files names={m.files} /></div>)}
             {partials.map(p => <Markdown key={p.key} text={p.text} />)}
             {isRunning && <Working state={run.state} since={messages.some(m => !m.isHeld) ? undefined : since} />}
