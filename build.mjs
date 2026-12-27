@@ -1,5 +1,6 @@
 import { build } from 'esbuild'
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { gzipSync } from 'node:zlib'
 import { badge, icon, iconSvg, logoSvg } from './icons.mjs'
 
@@ -34,6 +35,11 @@ writeFileSync(`${out}/web/index.html`, readFileSync('src/web/static/index.html',
 for (const [name, pixels, smaller] of [['icon-180', 180, 1.14], ['icon-192', 192], ['icon-512', 512], ['icon-full', 512, 1.4]]) writeFileSync(`${out}/web/${name}.png`, icon(pixels, smaller))
 writeFileSync(`${out}/web/icon-badge.png`, badge(96))
 writeFileSync(`${out}/web/icon.svg`, iconSvg())
+
+// The helper counts too: what it sends along with the files is kept with them.
+const version = createHash('sha256')
+for (const file of ['server.mjs', 'web/index.html', 'web/start.js', 'web/style.css', 'web/app.js']) version.update(readFileSync(`${out}/${file}`))
+writeFileSync(`${out}/web/sw.js`, readFileSync('src/web/static/sw.js', 'utf8').replace('<!--version-->', version.digest('hex').slice(0, 16)))
 
 const size = ['app.js', 'start.js', 'style.css', 'index.html'].reduce((sum, f) => sum + gzipSync(readFileSync(`${out}/web/${f}`)).length, 0)
 console.log(`App code: ${(size / 1024).toFixed(1)} KB gzipped`)

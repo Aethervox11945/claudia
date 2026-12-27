@@ -25,8 +25,16 @@ export function watchInstall() {
     isDone = true
     tellAll()
   })
-  // Some browsers only offer it to pages that have one.
-  if (isSecureContext) navigator.serviceWorker?.register('/sw.js').catch(() => undefined)
+  // It also keeps the app on the phone, see sw.js.
+  if (!isSecureContext || !navigator.serviceWorker) return
+  const isFirst = !navigator.serviceWorker.controller
+  navigator.serviceWorker.register('/sw.js').catch(() => undefined)
+  let isOld = false
+  navigator.serviceWorker.addEventListener('controllerchange', () => void (isOld = !isFirst))
+  // A newer version comes in while nobody is looking, and nothing is open.
+  document.addEventListener('visibilitychange', () => {
+    if (isOld && document.visibilityState === 'hidden' && !document.querySelector('dialog[open]')) location.reload()
+  })
 }
 
 const isApple = () => 'standalone' in navigator && navigator.maxTouchPoints > 0

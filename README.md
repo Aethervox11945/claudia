@@ -69,6 +69,7 @@ Claudia keeps its own files in `claudia` inside your Claude folder, usually `C:\
 - Photos are shrunk on the phone and go to Claude inside the message. Other files are saved in `uploads` (see above), and Claude may read them there without asking. Those you sent stay until you delete them.
 - A phone can open files that Claude names in a chat, and those in the chat's project folder. Logins, keys, `.env` files, Claude's own folder and other computers on the network are refused, whatever a chat says.
 - **The terminal has none of these limits.** A paired phone can run any command there as you, without being asked. Pair only your own phones, and remove one you lose under the person icon.
+- The phone keeps the app itself, so that it opens at once, but never your chats. After an update it may open the older version one more time; the new one comes in when you leave the app.
 - What the terminal shows is kept in memory until Claudia closes, and never saved or logged.
 - New chats use your default model unless you choose one.
 
