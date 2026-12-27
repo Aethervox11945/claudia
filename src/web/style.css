@@ -97,12 +97,12 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 @keyframes next { from { opacity: 0; transform: translateX(20px); } }
 @keyframes stamp { from { transform: scale(.4); opacity: 0; } }
 .arrive { animation: arrive .28s var(--ease); }
-.folded { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; transition: grid-template-rows .3s var(--ease), opacity .2s; }
-.folded > div { min-height: 0; overflow: hidden; }
+.folded { overflow: hidden; }
 .folded :focus-visible { outline-offset: -2px; }
-/* These start from wherever they are, so turning back halfway doesn't jump. */
-.closing { grid-template-rows: 0fr; opacity: 0; }
-@starting-style { .opening { grid-template-rows: 0fr; opacity: 0; } }
+/* Out of the way already, while what is below it slides over it. */
+.closing { position: absolute; left: 0; right: 0; pointer-events: none; }
+.measuring .closing { display: none; }
+.project, [data-glider] > .rows > *, .calls > * { position: relative; }
 
 /* Android colors the strip behind its swipe bar like the page, so the page takes
    the color of whatever is at the bottom. */
@@ -141,6 +141,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .folder { width: 22px; color: var(--muted); }
 .project-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .project-name .sub { font-weight: 400; }
+.project-head .needs { animation: show .2s; }
 .project-head .pulse { margin: 0 2px; }
 .count { flex: none; min-width: 20px; color: var(--muted); font-size: var(--t4); text-align: right; font-variant-numeric: tabular-nums; }
 .start { display: grid; place-items: center; flex: none; width: 44px; height: 44px; color: var(--muted); }

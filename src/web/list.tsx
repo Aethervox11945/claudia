@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Chat } from '../shared/types'
 import { ChatActions } from './actions'
 import { Arrange } from './arrange'
-import { useGlide } from './glide'
+import { glide, useGlide } from './glide'
 import { InstallCard } from './install'
 import { useHold } from './native'
 import { startIn } from './new'
@@ -55,10 +55,10 @@ function FamilyRows({ family: { chat, nested }, onArrange }: { family: Family; o
     <div data-glide={`chat ${chat.id}`}>
       <ChatRow chat={chat} onArrange={onArrange} />
       {nested.length > 0 && (
-        <div class="nested" role="group" aria-label={`Started from ${chat.title}`}>
+        <div class="folded"><div class="nested" role="group" aria-label={`Started from ${chat.title}`}>
           {shown.map(c => <ChatRow key={c.id} chat={c} />)}
-          {nested.length > shown.length && <button class="more" onClick={() => setAll(true)}>Show {nested.length - shown.length} more</button>}
-        </div>
+          {nested.length > shown.length && <button class="more" onClick={e => glide(e.currentTarget, () => setAll(true))}>Show {nested.length - shown.length} more</button>}
+        </div></div>
       )}
     </div>
   )
@@ -88,7 +88,7 @@ function ProjectGroup({ project, isOpen, isPinned, onToggle, onArrange }: { proj
     <section class="project" data-glide={project.key}>
       <div class="project-head">
         <h2>
-          <button aria-expanded={isOpen} {...hold} onClick={() => { setShown(FEW); onToggle() }}>
+          <button aria-expanded={isOpen} {...hold} onClick={e => glide(e.currentTarget, () => { if (!isOpen) setShown(FEW); onToggle() })}>
             <svg class="folder" viewBox="0 0 20 20" aria-hidden="true">
               {isOpen
                 ? <path d="M2.75 15.25V5.5A1.5 1.5 0 0 1 4.25 4h3.2l1.8 2h5.5a1.5 1.5 0 0 1 1.5 1.5v1M2.75 15.25l2-5.6a1.5 1.5 0 0 1 1.4-1.15h10.6a1 1 0 0 1 .95 1.3l-1.6 4.7a1.5 1.5 0 0 1-1.4 1H3.5a.75.75 0 0 1-.75-.25Z" />
@@ -108,7 +108,7 @@ function ProjectGroup({ project, isOpen, isPinned, onToggle, onArrange }: { proj
       <Fold isOpen={isOpen} look="project-chats">
         {() => <>
           {families.slice(0, shown).map(f => <FamilyRows key={f.chat.id} family={f} onArrange={onArrange && families.length > 1 ? () => onArrange(project.key) : undefined} />)}
-          {left > 0 && <button class="more" onClick={() => setShown(n => n + MORE)}>Show {Math.min(left, MORE)} more</button>}
+          {left > 0 && <button class="more" onClick={e => glide(e.currentTarget, () => setShown(n => n + MORE))}>Show {Math.min(left, MORE)} more</button>}
         </>}
       </Fold>
       {isHeld && onArrange && <ProjectActions project={project} isPinned={isPinned} onArrange={onArrange} onClose={() => setHeld(false)} />}
@@ -155,7 +155,8 @@ export const List = memo(function List({ chats, isOnline }: { chats: Map<string,
   }, [found, order, pinnedProjects])
   const latest = Math.max(...projects.map(p => p.at))
   const list = useRef<HTMLElement>(null)
-  useGlide(list, isSearching ? '' : [...pinned.map(c => c.id), ...projects.flatMap(p => [p.key, ...p.families.slice(0, MOST).map(f => f.chat.id)])].join('\n'), !isSearching)
+  const opened = useRef(new Set<string>())
+  useGlide(list, !isSearching && chats !== undefined)
   const arranged = projects.find(p => p.key === arranging)
 
   const toggle = (key: string, isOpen: boolean) => {
@@ -177,7 +178,7 @@ export const List = memo(function List({ chats, isOnline }: { chats: Map<string,
         </a>
       </header>
       {!isOnline && <Offline />}
-      <main class="scroll home" ref={list}>
+      <main class="scroll home" ref={list} data-glider="[data-glide]">
         {!isSearching && <InstallCard />}
         {!chats && isOnline && <Loading what="Loading your chats" />}
         {chats && chats.size === 0 && <p class="hint">No chats yet. Start Claude Code on your PC and the chat shows up here.</p>}
@@ -190,7 +191,9 @@ export const List = memo(function List({ chats, isOnline }: { chats: Map<string,
         )}
         {projects.map(p => {
           // At first, the latest project is open, and any where something goes on.
-          const isOpen = isSearching || (choices[p.key] ?? (p.at === latest || p.state !== 'closed'))
+          const isOpen = isSearching || (choices[p.key] ?? (opened.current.has(p.key) || p.at === latest || p.state !== 'closed'))
+          // It doesn't close by itself when something else becomes the latest.
+          if (isOpen && !isSearching) opened.current.add(p.key)
           return <ProjectGroup key={isSearching ? `found ${p.key}` : p.key} project={p} isOpen={isOpen} isPinned={pinnedProjects.includes(p.key)} onArrange={isSearching ? undefined : setArranging} onToggle={() => { if (!isSearching) toggle(p.key, isOpen) }} />
         })}
       </main>

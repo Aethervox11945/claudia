@@ -1,4 +1,5 @@
 import { Family } from './family'
+import { glide } from './glide'
 import { memo } from 'preact/compat'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Append, Chat, Cut, Delta, DiffLine, Item, RunView, Sent } from '../shared/types'
@@ -77,7 +78,7 @@ function CallLine({ chat, call }: { chat: string; call: Call }) {
   const [isOpen, setOpen] = useState(false)
   return (
     <div>
-      <button class="fold" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
+      <button class="fold" aria-expanded={isOpen} onClick={e => glide(e.currentTarget, () => setOpen(!isOpen))}>
         <span>{call.tool.label}{call.result?.error && <em> (failed)</em>}</span><Chevron isOpen={isOpen} />
       </button>
       <Fold isOpen={isOpen}>{() => <CallBody chat={chat} call={call} />}</Fold>
@@ -93,7 +94,7 @@ const Tools = memo(function Tools({ chat, calls }: { chat: string; calls: Call[]
   const failed = calls.filter(c => c.result?.error).length
   return (
     <div>
-      <button class="fold" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
+      <button class="fold" aria-expanded={isOpen} onClick={e => glide(e.currentTarget, () => setOpen(!isOpen))}>
         <span>{summarize(calls)}{failed > 0 && <em> ({failed} failed)</em>}</span><Chevron isOpen={isOpen} />
       </button>
       <Fold isOpen={isOpen} look="calls">{() => calls.map(c => <CallLine key={c.tool.id} chat={chat} call={c} />)}</Fold>
@@ -366,6 +367,15 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
     if (el.scrollTop < 800) void loadOlder()
   }
 
+  // Even a little more below is reason not to follow the end.
+  const afterFold = () => {
+    const el = scroller.current
+    if (!el) return
+    const left = el.scrollHeight - el.scrollTop - el.clientHeight
+    atEnd.current = left < 1
+    setAtEnd(left < 60)
+  }
+
   const rows = useMemo(() => (data ? toRows(data.items, data.cuts) : []), [data])
   // A session on the PC, as opposed to a message from here.
   const state = chat && !chat.isPhone ? chat.state : 'closed'
@@ -405,7 +415,9 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
       </TopBar>
       {family.length > 1 && <Family id={id} family={family} />}
       {!isOnline && <Offline />}
-      <main class="scroll thread" ref={scroller} onScroll={onScroll}>
+      <main class="scroll thread" ref={scroller} onScroll={onScroll} data-glider=".rows > *, .calls > *"
+        // What was tapped stays under the finger, even at the end of the chat.
+        onClickCapture={e => { if ((e.target as Element).closest('.fold')) { atEnd.current = false; requestAnimationFrame(afterFold) } }}>
         {error && !data && <div class="hint"><p>{error}</p><button class="button" onClick={load}>Try again</button></div>}
         {!error && !data && <Loading what="Loading messages" />}
         {data && (

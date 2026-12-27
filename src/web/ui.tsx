@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { TIME } from './glide'
 import { buzz, EASE, isCalm } from './native'
 
 export const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>
@@ -44,24 +45,17 @@ export function Option({ d, name, about, isPicked, isOff = false, onPick }: { d?
   )
 }
 
-// Keeps what is folded away on screen until it has closed.
+// Keeps what is folded away on screen until it has closed. How it moves is in glide.ts.
 export function Fold({ isOpen, look = '', children }: { isOpen: boolean; look?: string; children: () => ComponentChildren }) {
   const [isThere, setThere] = useState(isOpen)
-  const [wasOpen] = useState(isOpen)
-  const moved = useRef(false)
-  if (isOpen !== wasOpen) moved.current = true
   if (isOpen && !isThere) setThere(true)
   useEffect(() => {
     if (isOpen) return
-    const timer = setTimeout(() => setThere(false), 320)
+    const timer = setTimeout(() => setThere(false), isCalm() ? 0 : TIME)
     return () => clearTimeout(timer)
   }, [isOpen])
   if (!isOpen && !isThere) return null
-  return (
-    <div class={`folded ${isOpen ? (moved.current ? 'opening' : '') : 'closing'}`} inert={!isOpen}>
-      <div class={look}>{children()}</div>
-    </div>
-  )
+  return <div class={isOpen ? 'folded' : 'folded closing'} inert={!isOpen}><div class={look}>{children()}</div></div>
 }
 
 // A closed sheet is gone at once, however it closed. A picture of it slides out.
