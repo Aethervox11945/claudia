@@ -76,6 +76,14 @@ test('written choices can be tapped', () => {
   assert.equal(answerWith(two, [[0], [1]]), 'Which version?\nA) 2.4\n\nWhere to?\nB) Everyone')
 })
 
+test('a plain request to choose is enough', () => {
+  const list = '\n\n1. Postgres\n2. SQLite\n\n'
+  for (const ask of ['Which one?', 'Which would you like?', 'Which should I build first?', 'Tell me which one you want.', 'Reply with 1 or 2.', '1 or 2?', "I'd go with 1. Which do you prefer?", 'Let me know which option fits.', 'Just say the number.', 'Pick one and I start.'])
+    assert.equal(choicesIn(`Two ways:${list}${ask}`).length, 1, ask)
+  for (const ask of ['Pick one:', 'What should I do next?', 'Where should it be kept?', 'Do you want Postgres or SQLite?'])
+    assert.equal(choicesIn(ask + list).length, 1, ask)
+})
+
 test('ordinary lists are not choices', () => {
   for (const text of [
     'What changed:\n\n1. The index is built at startup\n2. Searches read it\n\nShould I restart now?',
@@ -84,5 +92,20 @@ test('ordinary lists are not choices', () => {
     'Before I start:\n1. Which version is it?\n2. Who is it for?',
     '```\nA) one\nB) two\n```\nWhich one is it?',
     'Done. Anything else?',
+    // Steps, with an offer to hear about problems.
+    '1. Open Claudia and give it about 10 seconds.\n2. Close it fully and open it again.\n3. Tap the three dots, then try **Files**.\n\nIf any movement still feels off, tell me which screen and what you tapped.',
+    'Fixed:\n1. Login\n2. Search\n\nIf one of them still fails, tell me which one.',
+    'Fixed:\n1. Login\n2. Search\n\nTell me which phone you use.',
+    'Which files did I change?\n\n1. a.ts\n2. b.ts',
+    'Which options are there?\n\n1. Postgres\n2. SQLite\n\nI chose Postgres because it is safe.',
+    'Two options were possible:\n\nA) Cache it\nB) Rebuild it\n\nI went with A. Do you want me to commit it?',
+    "What's the difference?\n\nA) keeps the file\nB) deletes it\n\nBoth are safe.",
+    'How it works:\n\n1. You pick a folder\n2. You choose an option\n3. It starts\n\nShould I push it?',
+    'Fixed:\n1. Login\n2. Search\n\nLet me know if one of them still fails.',
+    'Fixed:\n1. Login\n2. Search\n\nWhat would you like me to do next?',
+    'Fixed:\n1. Login\n2. Search\n\nDo you want me to commit or keep testing?',
+    'What do you need to do?\n1. Restart\n2. Open it again',
+    'Next steps:\n1. Tests\n2. Docs\n\nWant me to start?',
+    'It has two modes:\n1. Fast\n2. Safe\n\nYou can select either one in Settings.',
   ]) assert.deepEqual(choicesIn(text), [], text)
 })

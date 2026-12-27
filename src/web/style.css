@@ -545,36 +545,24 @@ a.about:active { background: var(--soft); }
 
 /* The first screen. Android shows a still picture before it: the maskable icon, 288
    wide, in the middle of the glass, on the manifest's background color. This begins
-   as the same picture, so that the still one seems to come alive. */
-@keyframes nod { 30% { transform: rotate(-7deg) scale(1.05); } 62% { transform: rotate(3deg) scale(.99); } }
+   as the same picture and holds still for a moment. Then everything sets off slowly
+   and at once: the logo never leaves its place, only its spark turns. */
 @keyframes spin { to { transform: rotate(1turn); } }
-@keyframes blink { 38% { transform: scale(.3); } 72% { transform: scale(1.14); } }
-@keyframes lift { from { opacity: 0; transform: translateY(14px); } }
 @keyframes blend { from { background-color: #d06c48; } }
 @keyframes bubble { from { color: #fdf6ec; } }
 @keyframes ray { from { fill: #d06c48; } }
-html:has(#splash), #splash { background: var(--bg); animation: blend .5s .06s ease-in-out both; }
+html:has(#splash), #splash { background: var(--bg); animation: blend .8s .15s ease-in-out both; }
 /* Past the lower edge, for phones that show the page behind their swipe bar. */
 #splash::before { content: ''; position: absolute; inset: 0 0 -120px; background: inherit; }
 #splash { position: fixed; inset: 0; z-index: 9; text-align: center; }
 /* Where the page reaches the lower edge, only the bar at the top moves its middle. */
 #splash > * { --up: min(env(safe-area-inset-bottom, 0px) * 99, var(--bars, 0px) / 2); position: absolute; margin: 0; }
-#splash > svg { left: calc(50% - 144px / 1.4); top: calc(50% - 144px / 1.4 - var(--up)); width: calc(288px / 1.4); color: var(--accent); stroke: none; transform-origin: 25% 85%; animation: nod .9s .06s ease-in-out, bubble .5s .06s ease-in-out both; }
-#splash .spark { transform-box: view-box; transform-origin: 256px 238px; fill: var(--bg); animation: spin 1.15s .06s var(--ease), ray .5s .06s ease-in-out both; }
-#splash .spark > path { transform-box: view-box; transform-origin: 256px 238px; animation: blink .75s ease-in-out; }
-#splash > b { left: 0; right: 0; top: calc(50% + 104px - var(--up)); font: 500 36px/1.1 var(--serif); letter-spacing: -.015em; animation: lift .5s .3s var(--ease) both; }
-#splash > p { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 40px); color: var(--muted); font-size: 15px; animation: lift .5s .5s var(--ease) both; }
+#splash > svg { left: calc(50% - 144px / 1.4); top: calc(50% - 144px / 1.4 - var(--up)); width: calc(288px / 1.4); color: var(--accent); stroke: none; animation: bubble .8s .15s ease-in-out both; }
+#splash .spark { transform-box: view-box; transform-origin: 256px 238px; fill: var(--bg); animation: spin 1.35s .15s cubic-bezier(.5, 0, .2, 1), ray .8s .15s ease-in-out both; }
+#splash > b { left: 0; right: 0; top: calc(50% + 104px - var(--up)); font: 500 36px/1.1 var(--serif); letter-spacing: -.015em; animation: show .5s .6s ease-in-out both; }
+#splash > p { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 40px); color: var(--muted); font-size: 15px; animation: show .5s .75s ease-in-out both; }
 #splash > p span { color: var(--accent); font-weight: 600; }
-#splash.leaving { opacity: 0; pointer-events: none; transition: opacity .3s; }
-#splash.leaving > svg { scale: 1.12; transition: scale .3s var(--ease); }
-#splash .spark > :nth-child(2) { animation-delay: 0.06s; }
-#splash .spark > :nth-child(3) { animation-delay: 0.10s; }
-#splash .spark > :nth-child(4) { animation-delay: 0.14s; }
-#splash .spark > :nth-child(5) { animation-delay: 0.18s; }
-#splash .spark > :nth-child(6) { animation-delay: 0.22s; }
-#splash .spark > :nth-child(7) { animation-delay: 0.26s; }
-#splash .spark > :nth-child(8) { animation-delay: 0.30s; }
-#splash .spark > :nth-child(9) { animation-delay: 0.34s; }
+#splash.leaving { opacity: 0; pointer-events: none; transition: opacity var(--slow) ease-in-out; }
 
 /* Pairing */
 .pair { max-width: 420px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 72px) var(--edge) 24px; animation: arrive var(--mid) var(--ease); }
