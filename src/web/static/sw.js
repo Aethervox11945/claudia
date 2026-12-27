@@ -2,11 +2,13 @@
 // opens without waiting for the PC. Chats are never kept.
 // The build puts a new name here whenever anything has changed.
 const KEPT = 'app-<!--version-->'
+// The chats of notifications, for the page to mark. See unread.ts.
+const INBOX = 'unread'
 const FILES = ['/', '/start.js', '/style.css', '/app.js']
 
 // All of one version or none: a file that is missing leaves the older one in place.
 addEventListener('install', e => e.waitUntil(caches.open(KEPT).then(kept => kept.addAll(FILES.map(file => new Request(file, { cache: 'reload' })))).then(() => skipWaiting())))
-addEventListener('activate', e => e.waitUntil(caches.keys().then(names => Promise.all(names.filter(name => name !== KEPT).map(name => caches.delete(name)))).then(() => clients.claim())))
+addEventListener('activate', e => e.waitUntil(caches.keys().then(names => Promise.all(names.filter(name => name !== KEPT && name !== INBOX).map(name => caches.delete(name)))).then(() => clients.claim())))
 
 addEventListener('fetch', e => {
   const { origin, pathname } = new URL(e.request.url)
@@ -32,6 +34,11 @@ addEventListener('push', e => {
     badge: '/icon-badge.png?v=2',
     data: { chat: news.chat },
   })
+  const mark = async () => {
+    await (await caches.open(INBOX)).put(`/unread/${news.chat}`, new Response(''))
+    for (const open of await clients.matchAll({ type: 'window', includeUncontrolled: true })) open.postMessage({ unread: true })
+  }
+  if (news.chat) e.waitUntil(mark().catch(() => undefined))
   e.waitUntil(show.then(() => registration.getNotifications()).then(all => navigator.setAppBadge?.(all.length)).catch(() => undefined))
 })
 

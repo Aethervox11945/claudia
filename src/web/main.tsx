@@ -12,12 +12,16 @@ import { NewChat } from './new'
 import { clearNotifications, keepPush } from './notifications'
 import { familyOf } from './rows'
 import { endSplash } from './splash'
+import { collectUnread, finishedIn, markUnread } from './unread'
 
 // Screens other than a chat.
 const SCREENS = ['accounts', 'new']
 const screenInUrl = () => SCREENS.find(s => location.hash === `#/${s}`) ?? chatInUrl()
 
 const chatInUrl = () => /^#\/chat\/([\w-]+)$/.exec(location.hash)?.[1]
+
+// What is on screen is read, and all else that has come is not.
+const lookForNews = () => void collectUnread(document.visibilityState === 'visible' ? chatInUrl() : undefined)
 
 // Chrome tells the model only when asked. It keeps several phones apart.
 async function deviceName() {
@@ -76,13 +80,16 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
   const [{ open, leaving, how }, setView] = useState<{ open?: string; leaving?: string; how: 'slide' | 'still' }>(() => ({ open: screenInUrl(), how: 'still' }))
   const isMoved = useRef(false)
   const hooks = useRef<ChatHooks>({}).current
+  const known = useRef(new Map<string, Chat>())
   const [connection] = useState(() => new Connection({
-    chats: ({ full, changed, gone }) => setChats(old => {
-      const next = new Map(full ? [] : old)
+    chats: ({ full, changed, gone }) => {
+      markUnread(finishedIn(known.current, changed).filter(id => id !== chatInUrl()))
+      const next = new Map(full ? [] : known.current)
       for (const chat of changed) next.set(chat.id, chat)
       for (const id of gone) next.delete(id)
-      return next
-    }),
+      known.current = next
+      setChats(next)
+    },
     append: a => hooks.append?.(a),
     reset: () => hooks.reset?.(),
     run: c => hooks.run?.(c.run),
@@ -121,6 +128,7 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
     keepPush().catch(() => undefined)
     // A tap on a notification while the app is open.
     const onTap = ({ data }: MessageEvent) => {
+      if (data?.unread) lookForNews()
       if (/^#\/(chat\/[\w-]+)?$/.test(data?.hash)) location.hash = data.hash
     }
     navigator.serviceWorker?.addEventListener('message', onTap)
@@ -134,6 +142,7 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
   // What is on screen needs no notification any more.
   useEffect(() => {
     const clear = () => {
+      lookForNews()
       if (open && !SCREENS.includes(open) && document.visibilityState === 'visible') clearNotifications(open).catch(() => undefined)
     }
     clear()

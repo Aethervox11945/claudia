@@ -25,6 +25,7 @@ Every project is a folder with its chats inside. Tap a chat to open it.
 
 - **Needs your answer** means that Claude is waiting for you.
 - **Working** means that Claude is busy right now. You can watch it live.
+- **A dot** beside a chat means there is something new you haven't opened yet. A closed project shows how many, such as **2 new**.
 - **Search** at the bottom also finds chats you archived in the Claude app.
 - Chats that Claude started from another chat are listed below it.
 

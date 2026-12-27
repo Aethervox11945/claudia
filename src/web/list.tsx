@@ -10,6 +10,7 @@ import { startIn } from './new'
 import { orders, pins, projectPins, setOrder, toggleProjectPin } from './pins'
 import { inOrder, lastOf, needsAnswer, toProjects, whenText } from './rows'
 import type { Family, Project } from './rows'
+import { unread } from './unread'
 import { CROSS, Fold, Icon, Loading, MenuRow, MOVE, Offline, PIN, PLUS, Sheet } from './ui'
 
 const FEW = 5
@@ -32,10 +33,11 @@ function readChoices(): Record<string, boolean> {
 function ChatRow({ chat, about, onArrange }: { chat: Chat; about?: string; onArrange?: () => void }) {
   const [isHeld, setHeld] = useState(false)
   const hold = useHold(() => setHeld(true))
+  const isNew = unread.use().includes(chat.id)
   return (
     <>
-      <a class="chat-row" href={`#/chat/${chat.id}`} {...hold}>
-        <span class="line"><span class="title">{chat.title}</span><time>{whenText(chat.at)}</time></span>
+      <a class={`chat-row ${isNew ? 'new' : ''}`} href={`#/chat/${chat.id}`} {...hold}>
+        <span class="line"><span class="title">{isNew && <span class="sr">New: </span>}{chat.title}</span><time>{whenText(chat.at)}</time></span>
         {chat.state === 'waiting' && <span class="needs">Needs your answer</span>}
         {chat.state === 'working' && <span class="sub"><span class="pulse" aria-hidden="true" />Working</span>}
         {chat.state === 'open' && <span class="sub">Open on your PC</span>}
@@ -50,7 +52,8 @@ function ChatRow({ chat, about, onArrange }: { chat: Chat; about?: string; onArr
 // A chat, and under it what was started from it.
 function FamilyRows({ family: { chat, nested }, onArrange }: { family: Family; onArrange?: () => void }) {
   const [isAll, setAll] = useState(false)
-  const shown = isAll ? nested : nested.filter((c, i) => i < NESTED || c.state === 'waiting')
+  const news = unread.use()
+  const shown = isAll ? nested : nested.filter((c, i) => i < NESTED || c.state === 'waiting' || news.includes(c.id))
   return (
     <div data-glide={`chat ${chat.id}`}>
       <ChatRow chat={chat} onArrange={onArrange} />
@@ -83,7 +86,11 @@ function ProjectGroup({ project, isOpen, isPinned, onToggle, onArrange }: { proj
   const hold = useHold(() => { if (onArrange) setHeld(true) })
   const [shown, setShown] = useState(FEW)
   const { name, hint, chats, families, state } = project
-  const left = families.length - shown
+  const news = unread.use()
+  const fresh = chats.filter(c => news.includes(c.id)).length
+  // News is never behind "Show more".
+  const visible = families.filter((f, i) => i < shown || [f.chat, ...f.nested].some(c => news.includes(c.id)))
+  const left = families.length - visible.length
   return (
     <section class="project" data-glide={project.key}>
       <div class="project-head">
@@ -97,6 +104,7 @@ function ProjectGroup({ project, isOpen, isPinned, onToggle, onArrange }: { proj
             <span class="project-name">{name}{hint && <span class="sub"> {hint}</span>}</span>
             {isPinned && <svg viewBox="0 0 20 20" role="img" aria-label="Pinned"><path d={PIN} /></svg>}
             {!isOpen && state === 'waiting' && <span class="needs">Needs you</span>}
+            {!isOpen && state !== 'waiting' && fresh > 0 && <span class="needs">{fresh} new</span>}
             {!isOpen && state === 'working' && <span class="pulse" role="img" aria-label="Working" />}
             <span class="count" aria-label={`${chats.length} ${chats.length === 1 ? 'chat' : 'chats'}`}>{chats.length}</span>
           </button>
@@ -107,7 +115,7 @@ function ProjectGroup({ project, isOpen, isPinned, onToggle, onArrange }: { proj
       </div>
       <Fold isOpen={isOpen} look="project-chats">
         {() => <>
-          {families.slice(0, shown).map(f => <FamilyRows key={f.chat.id} family={f} onArrange={onArrange && families.length > 1 ? () => onArrange(project.key) : undefined} />)}
+          {visible.map(f => <FamilyRows key={f.chat.id} family={f} onArrange={onArrange && families.length > 1 ? () => onArrange(project.key) : undefined} />)}
           {left > 0 && <button class="more" onClick={e => glide(e.currentTarget, () => setShown(n => n + MORE))}>Show {Math.min(left, MORE)} more</button>}
         </>}
       </Fold>

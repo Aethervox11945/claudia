@@ -177,6 +177,11 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 .project-name + svg { width: 16px; color: var(--muted); }
 .more { min-height: 44px; padding: 0 var(--edge) 0 54px; color: var(--muted); font-size: var(--t4); font-weight: 600; }
 .chat-row { display: block; min-height: 44px; padding: 10px var(--edge) 10px 54px; text-decoration: none; transition: background-color var(--quick); -webkit-touch-callout: none; }
+/* News nobody has looked at yet: a dot where the folder's line is, and a stronger title. */
+.chat-row.new { position: relative; }
+.chat-row.new::before { content: ''; position: absolute; left: 34px; top: calc(10px + .75 * var(--t3) - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.chat-row.new .title { font-weight: 650; }
+.nested .chat-row.new::before { left: 4px; }
 .chat-row > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-row .line { display: flex; align-items: baseline; gap: 12px; }
 .chat-row time { flex: none; font-size: var(--t4); color: var(--muted); }
