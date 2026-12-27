@@ -32,7 +32,7 @@ Everything runs on your own PC. Your phone needs no Claude login.
 | An **iPhone or Android phone** | |
 | **Node.js**, version 20 or newer | [nodejs.org](https://nodejs.org): download the LTS version and click through the installer |
 | **Claude Code**, signed in | [How to install it](https://code.claude.com/docs/en/setup). Then open a terminal, type `claude` and sign in |
-| **Tailscale**, free for personal use | [tailscale.com/download](https://tailscale.com/download), on the PC **and** on the phone |
+| **Tailscale**, free for personal use | On the PC **and** on the phone: [Windows](https://tailscale.com/download/windows), [iPhone](https://apps.apple.com/app/tailscale/id1470499037), [Android](https://play.google.com/store/apps/details?id=com.tailscale.ipn) |
 
 > **You need to be signed in to Claude Code in the terminal.** Being signed in to the Claude app isn't enough: you could read your chats on the phone, but not send messages.
 
@@ -62,7 +62,7 @@ When it's ready, you see this:
 
 ### 3. Connect your phone
 
-1. Install Tailscale on the phone, sign in with the same account as on the PC and turn it on.
+1. Install Tailscale on the phone ([iPhone](https://apps.apple.com/app/tailscale/id1470499037) or [Android](https://play.google.com/store/apps/details?id=com.tailscale.ipn)), sign in with the same account as on the PC and turn it on.
 2. Scan the QR code with the phone's camera and open the link.
 
 Your chats appear. That's it, your phone is paired and stays paired.

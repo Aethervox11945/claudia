@@ -16,7 +16,7 @@
 
 | You see | Do this |
 |---|---|
-| The page doesn't open | Tailscale must be on, on the PC **and** the phone, with the same account. The PC must be awake. |
+| The page doesn't open | Tailscale must be on, on the PC **and** the phone, with the same account. The PC must be awake. Tailscale for the phone: [iPhone](https://apps.apple.com/app/tailscale/id1470499037) or [Android](https://play.google.com/store/apps/details?id=com.tailscale.ipn). |
 | The code doesn't work | A code works once, for 10 minutes. Press **P** in the window for a new one. |
 | No way to install the app | The page is probably open inside another app, such as a QR scanner. Open it in Safari on iPhone, or in Chrome on Android. |
 | The iPhone app asks for a code again | That's normal once after adding it. Press **P** and type the code. |

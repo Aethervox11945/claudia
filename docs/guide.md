@@ -6,7 +6,7 @@
 
 ## Get the app on your phone
 
-Claudia isn't in the App Store or on Google Play. You add it from your phone's browser, once the phone is [connected to your PC](../README.md#3-connect-your-phone).
+Claudia isn't in the App Store or on Google Play. You add it from your phone's browser, once the phone is [connected to your PC](../README.md#3-connect-your-phone). That needs Tailscale on the phone: [iPhone](https://apps.apple.com/app/tailscale/id1470499037) or [Android](https://play.google.com/store/apps/details?id=com.tailscale.ipn).
 
 | | iPhone, in **Safari** | Android, in **Chrome** |
 |---|---|---|
