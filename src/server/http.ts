@@ -288,7 +288,7 @@ export function createHelper({ auth, index, live, runs, terminals = new Terminal
       return
     }
     if (!isRead) {
-      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|now|stop|answer|take|rename|side|terminal)$/.exec(url.pathname) ?? []
+      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|now|unsend|stop|answer|take|rename|side|terminal)$/.exec(url.pathname) ?? []
       if (req.method !== 'POST' || !chat || !act) throw new Refusal(404, 'Not found.')
       const body = await readBody(req)
       if (!index.pathOf(chat)) await index.refresh()
@@ -314,6 +314,8 @@ export function createHelper({ auth, index, live, runs, terminals = new Terminal
         }
       } else if (act === 'now') {
         await runs.sendNow(chat, String(body.id))
+      } else if (act === 'unsend') {
+        runs.unsend(chat, String(body.id))
       } else if (act === 'stop') {
         await runs.stop(chat)
       } else if (act === 'rename') {

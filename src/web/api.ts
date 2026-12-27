@@ -96,6 +96,7 @@ export function upload(id: string, name: string, body: Blob, onProgress: (part: 
   return { done, cancel: () => request.abort() }
 }
 
+export const unsend = (chat: string, id: string) => post(`/api/chats/${chat}/unsend`, { id })
 export const sendNow = (chat: string, id: string) => post(`/api/chats/${chat}/now`, { id })
 
 export const renameChat = (chat: string, title: string) => post(`/api/chats/${chat}/rename`, { title })

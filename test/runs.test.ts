@@ -250,6 +250,23 @@ test('a message sent now cuts the answer short, and goes before the others', asy
   assert.equal(runs.view(id), null)
 })
 
+test('a waiting message can be taken back, until its turn comes', async () => {
+  const id = await newChat()
+  const first = await send(id, 'do: talk')
+  const second = await send(id, 'second')
+  await send(id, 'third')
+  assert.throws(() => runs.unsend(id, first), /Too late/)
+  runs.unsend(id, second)
+  runs.unsend(id, second)
+  assert.deepEqual(runs.view(id)!.messages.map(m => m.text), ['do: talk', 'third'])
+  // The first try of sending it arrives once more: it stays taken back.
+  await runs.send(id, { id: second, text: 'second' })
+  await ended(id)
+  assert.equal(runs.view(id), null)
+  assert.deepEqual(await said(id), ['The first message', 'do: talk', 'third'])
+  assert.throws(() => runs.unsend(id, first), /Too late/)
+})
+
 test('sent now at the very start, the first message is still kept', async () => {
   const id = await newChat()
   await send(id, 'do: talk')

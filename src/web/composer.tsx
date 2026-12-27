@@ -45,6 +45,10 @@ const boxes = new Map<string, (text: string) => void>()
 export const canFill = (chat: string) => boxes.has(chat)
 export const fill = (chat: string, text: string) => boxes.get(chat)?.(text)
 
+// Puts a message that is not to be sent back where it was written.
+const returns = new Map<string, (id: string, text: string) => void>()
+export const giveBack = (chat: string, id: string, text: string) => returns.get(chat)?.(id, text)
+
 export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false, hint = 'Reply to Claude', deliver = m => sendMessage(chat, m) }: {
   chat: string
   run: RunView | null
@@ -82,6 +86,11 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
     })
     return () => void boxes.delete(chat)
   }, [])
+  useEffect(() => {
+    // One sent from another phone is not known here, but its words are.
+    returns.set(chat, (id, words) => restore([read(chat).sent.find(m => m.id === id) ?? { id, text: words }]))
+    return () => void returns.delete(chat)
+  })
 
   useLayoutEffect(() => {
     const el = box.current!
@@ -99,6 +108,17 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
     write(chat, { ...read(chat), pick: value })
   }
 
+  const restore = (back: Message[]) => {
+    const saved = read(chat)
+    const draft = [...back.map(m => m.text), saved.draft].filter(Boolean).join('\n\n')
+    write(chat, { ...saved, draft, sent: saved.sent.filter(m => !back.some(b => b.id === m.id)) })
+    setText(draft)
+    const files = [...back.flatMap(m => m.files ?? []), ...(saved.files ?? [])].slice(0, 10)
+    if (files.length > 0) attached.reset(files)
+    const lost = back.find(m => m.pick)?.pick
+    if (lost) choose(lost)
+  }
+
   // What Claude never got comes back into the box, once.
   useEffect(() => {
     const saved = read(chat)
@@ -106,15 +126,9 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
     const back = run?.state === 'failed' ? saved.sent.filter(m => run.unsent.includes(m.id) && !shownIds.has(m.id)) : []
     const done = new Set(back.map(m => m.id))
     const sent = saved.sent.filter(m => !done.has(m.id) && !shownIds.has(m.id))
-    const draft = [...back.map(m => m.text), saved.draft].filter(Boolean).join('\n\n')
     if (sent.length === saved.sent.length) return
-    write(chat, { ...saved, draft, sent })
-    if (back.length === 0) return
-    setText(draft)
-    const files = [...back.flatMap(m => m.files ?? []), ...(saved.files ?? [])].slice(0, 10)
-    if (files.length > 0) attached.reset(files)
-    const lost = back.find(m => m.pick)?.pick
-    if (lost) choose(lost)
+    write(chat, { ...saved, sent })
+    if (back.length > 0) restore(back)
   }, [run, shownIds])
 
   const isEmpty = text.trim() === '' && (isNew || attached.items.length === 0)

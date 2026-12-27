@@ -400,6 +400,9 @@ export class Runs implements PhoneRuns {
     return child
   }
 
+  // Those taken back before their turn came.
+  private readonly unsent = new Set<string>()
+
   private take(id: string) {
     this.taken.add(id)
     if (this.taken.size > 1000) this.taken.delete(this.taken.values().next().value!)
@@ -651,6 +654,17 @@ export class Runs implements PhoneRuns {
     } else {
       open.answer({ behavior: 'allow', updatedInput: input })
     }
+  }
+
+  // Takes back a message that still waits. Asked twice over a bad line, it is
+  // still taken back.
+  unsend(chat: string, id: string) {
+    if (this.unsent.has(id)) return
+    const run = this.runs.get(chat)
+    if (!run?.messages.some(m => m.id === id && m.isHeld)) throw new RunRefusal('Too late: Claude already has this message.')
+    run.messages = run.messages.filter(m => m.id !== id)
+    this.unsent.add(id)
+    this.events?.changed(chat)
   }
 
   // Cuts short what Claude is doing, and goes on with a message that waits.

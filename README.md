@@ -9,7 +9,7 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **You stay in charge:** Claude asks before it runs a command or edits a file. The exact command or change is on the screen, with **Allow once**, **Allow for this run** and **Don't allow**, and a line to tell Claude what to do instead. What your Claude Code settings already allow runs without asking.
 - **Fewer questions:** tap the shield in the message box. **Ask** asks before every edit and command, **Edits** lets Claude create, change and delete files in the project, and **Auto** lets it work while Claude Code checks each action for risks. The choice is for everything you send from your phone, until you change it.
 - **One writer at a time:** a chat that is open on the PC can be read. To write in it, tap **Continue here**, which closes it on the PC first.
-- **Send now:** a message you send while Claude works waits its turn. **Send now** under it stops what Claude is doing and sends it right away.
+- **Send now:** a message you send while Claude works waits its turn. **Send now** under it stops what Claude is doing and sends it right away. **Don't send** puts it back into the message box.
 - **Photos and files:** tap **+** beside the message box and choose **Camera**, **Photos** or **Files**. Up to 10 per message, 25 MB each.
 - **See what Claude made:** pictures and files that Claude names in an answer are right below it. Tap to look at them, or save them on your phone. Code files open from links and from **Open file** under an edit.
 - **See how far Claude is:** its steps are ticked off in the chat as it goes, and a line below tells what it is doing right now, also for work on the PC. Tap the steps to fold them.

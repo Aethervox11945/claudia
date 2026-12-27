@@ -296,6 +296,7 @@ tr:last-child td { border-bottom: 0; }
 .waiting-one { display: flex; flex-direction: column; animation: arrive var(--mid) var(--ease); }
 .held-line { display: flex; align-items: center; justify-content: flex-end; gap: 16px; margin-bottom: -10px; }
 .held-line button { min-height: 44px; padding: 0 4px; color: var(--accent); font-size: var(--t4); font-weight: 600; }
+.held-line .not { color: var(--muted); }
 .held-line button:disabled { opacity: .55; }
 .waiting-one .error { text-align: right; }
 .composer { padding: 4px 12px calc(env(safe-area-inset-bottom) + 10px); }

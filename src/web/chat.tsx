@@ -5,10 +5,10 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Append, Chat, Cut, Delta, DiffLine, Item, RunView, Sent } from '../shared/types'
 import { play } from '../shared/steps'
 import type { Steps } from '../shared/steps'
-import { ApiError, loadLine, loadPage, loadSteps, sendNow } from './api'
+import { ApiError, loadLine, loadPage, loadSteps, sendNow, unsend } from './api'
 import type { Connection } from './api'
 import { ChatActions, MessageActions } from './actions'
-import { Composer } from './composer'
+import { Composer, giveBack } from './composer'
 import { Code, CopyLine } from './copy'
 import { OpenFile, SentFiles, WithFiles } from './files'
 import { Images } from './image'
@@ -133,18 +133,20 @@ const Edit = memo(function Edit({ chat, call: given }: { chat: string; call: Cal
 // Names only: the files themselves are on the PC.
 const Files = ({ names }: { names: string[] }) => <>{names.map(name => <span class="sub">{name}</span>)}</>
 
-// Waits until Claude has finished, unless it is sent now.
+// Waits until Claude has finished, unless it is sent now or taken back.
 function Held({ chat, message, isFirst, canSend }: { chat: string; message: Sent; isFirst: boolean; canSend: boolean }) {
-  const [isBusy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<'now' | 'not'>()
   const [error, setError] = useState('')
-  const go = async () => {
-    setBusy(true)
+  const go = async (how: 'now' | 'not') => {
+    setBusy(how)
     setError('')
     try {
-      await sendNow(chat, message.id)
+      if (how === 'now') return await sendNow(chat, message.id)
+      await unsend(chat, message.id)
+      giveBack(chat, message.id, message.text)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Can't reach your PC. Try again.")
-      setBusy(false)
+      setBusy(undefined)
     }
   }
 
@@ -154,7 +156,8 @@ function Held({ chat, message, isFirst, canSend }: { chat: string; message: Sent
       <p class="error" aria-live="polite">{error}</p>
       <div class="held-line">
         <span class="sub">{isFirst ? 'Goes next' : 'Waiting'}</span>
-        <button disabled={!canSend || isBusy} onClick={() => void go()}>{isBusy ? 'Sending' : 'Send now'}</button>
+        <button class="not" disabled={!canSend || busy !== undefined} onClick={() => void go('not')}>Don't send</button>
+        <button disabled={!canSend || busy !== undefined} onClick={() => void go('now')}>{busy === 'now' ? 'Sending' : 'Send now'}</button>
       </div>
     </div>
   )
