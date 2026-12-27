@@ -305,6 +305,7 @@ export function createHelper({ auth, index, live, runs, terminals = new Terminal
         if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_TERMINALS) throw new Refusal(400, 'Bad terminal.')
         if (what === 'stop') terminals.stop(chat, n)
         else if (what === 'clear') terminals.clear(chat, n)
+        else if (what === 'close') terminals.close(chat, n)
         else {
           if (typeof text !== 'string' || text.length > 8000 || text.includes('\0')) throw new Refusal(400, 'That is too long for the terminal.')
           if (what === 'type') terminals.type(chat, n, text)
@@ -389,7 +390,9 @@ export function createHelper({ auth, index, live, runs, terminals = new Terminal
       if (!chat) throw new Refusal(404, 'This chat is no longer on the PC.')
       const way = url.searchParams.get('path') ?? ''
       const isBranch = url.searchParams.has('branch')
-      if (tool === 'terminal') {
+      if (tool === 'terminal' && url.searchParams.has('open')) {
+        json(req, res, 200, { open: terminals.open(own) })
+      } else if (tool === 'terminal') {
         const n = Number(url.searchParams.get('n'))
         if (!Number.isInteger(n) || n < 1 || n > MAX_TERMINALS) throw new Refusal(400, 'Bad terminal.')
         if (!chat.path) throw new Refusal(409, 'This chat has no folder on the PC.')

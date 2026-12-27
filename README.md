@@ -16,7 +16,7 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **Beside a chat:** the three dots at the top of a chat open:
   - **Changes:** what git says is new, edited or deleted, not committed yet or on the whole branch.
   - **Files:** the project folder, to look at or save files.
-  - **Terminal:** PowerShell on your PC in the project folder. Commands run right away, output arrives as it is written, and you can type when a program asks for something. Up to four at once; they go on when you close it and end with Claudia. The folder is kept between commands, variables are not. Programs that draw the whole screen, such as `vim` or `claude`, don't work in it.
+  - **Terminal:** PowerShell on your PC in the project folder. Commands run right away, output arrives as it is written, and you can type when a program asks for something. Up to four at once; they go on when you leave them, until you tap **Close terminal** or Claudia ends. The folder is kept between commands, variables are not. Programs that draw the whole screen, such as `vim` or `claude`, don't work in it.
   - **Side chat:** a copy of the chat to ask something on the side. The chat itself stays as it is.
   - **Background tasks:** commands and agents Claude left running, sessions started from the chat, and what runs in the terminal.
 - **Tap to answer:** when Claude ends with choices like A, B, C or 1, 2, 3, they appear as buttons. A tap sends that answer. You can still type your own.

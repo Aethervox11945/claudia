@@ -132,7 +132,7 @@ function quit() {
   tailnet?.close()
   notifier.close()
   runs.close()
-  terminals.close()
+  terminals.closeAll()
   live.close()
   server.close()
   process.exit(0)

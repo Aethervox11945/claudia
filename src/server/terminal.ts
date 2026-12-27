@@ -165,6 +165,13 @@ class Terminal {
     this.send(this.all())
   }
 
+  // Ends what runs in it too, and tells the phones that show it.
+  end() {
+    this.stop()
+    this.send({ k: 'closed' })
+    for (const client of this.clients) client.res.end()
+  }
+
   all(): TerminalEvent {
     return { k: 'all', cwd: this.cwd, runs: this.runs }
   }
@@ -210,6 +217,8 @@ class Terminal {
     client.res.write(`data: ${JSON.stringify(event)}\n\n`)
   }
 }
+
+const NUMBERS = Array.from({ length: MAX_TERMINALS }, (_, i) => i + 1)
 
 export class Terminals {
   private readonly all = new Map<string, Terminal>()
@@ -259,9 +268,20 @@ export class Terminals {
     this.of(chat, n).clear()
   }
 
+  close(chat: string, n: number) {
+    const key = `${chat}/${n}`
+    this.all.get(key)?.end()
+    this.all.delete(key)
+  }
+
+  // Those that were opened and not closed since.
+  open(chat: string) {
+    return NUMBERS.filter(n => this.all.has(`${chat}/${n}`))
+  }
+
   // What runs in the terminals of a chat.
   running(chat: string) {
-    return Array.from({ length: MAX_TERMINALS }, (_, i) => i + 1).flatMap(n => {
+    return NUMBERS.flatMap(n => {
       const run = this.all.get(`${chat}/${n}`)?.current
       return run ? [{ n, command: run.command, at: run.at }] : []
     })
@@ -271,7 +291,7 @@ export class Terminals {
     for (const terminal of this.all.values()) for (const client of terminal.clients) if (client.device === device) client.res.end()
   }
 
-  close() {
+  closeAll() {
     clearInterval(this.beat)
     for (const terminal of this.all.values()) {
       terminal.stop(true)

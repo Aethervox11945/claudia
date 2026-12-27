@@ -29,6 +29,8 @@ export function Choices({ questions, draft, onDraft, isLocked, isBusy, error, ti
   const own = draft.own[step]!
   const isLast = step === questions.length - 1
   const list = useRef<HTMLDivElement>(null)
+  const seen = useRef({ step, isBack: false })
+  if (seen.current.step !== step) seen.current = { step, isBack: step < seen.current.step }
   // The second tap of a double tap must not answer the next question.
   const [isFresh, setFresh] = useState(false)
   useEffect(() => {
@@ -71,7 +73,7 @@ export function Choices({ questions, draft, onDraft, isLocked, isBusy, error, ti
         {corner}
       </header>
       <div class="sheet-body" ref={list}>
-        <div class="choices next" key={step} role="group" aria-label={q.question}>
+        <div class={seen.current.isBack ? 'choices next from-left' : 'choices next'} key={step} role="group" aria-label={q.question}>
           {q.options.map((o, i) => {
             const isPicked = picked.includes(o.label)
             return (

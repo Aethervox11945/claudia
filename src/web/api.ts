@@ -133,8 +133,10 @@ export async function loadText(path: string): Promise<string> {
   return answer.text()
 }
 
-type TerminalAsk = { what: 'run'; id: string; text: string } | { what: 'type'; text: string } | { what: 'stop' | 'clear' }
+type TerminalAsk = { what: 'run'; id: string; text: string } | { what: 'type'; text: string } | { what: 'stop' | 'clear' | 'close' }
 export const terminal = (chat: string, n: number, ask: TerminalAsk) => post(`/api/chats/${chat}/terminal`, { n, ...ask })
+
+export const openTerminals = (chat: string) => call<{ open: number[] }>(`/api/chats/${chat}/terminal?open`).then(t => t.open)
 
 export const loadChanges = (chat: string, isBranch: boolean) => call<Changes>(`/api/chats/${chat}/changes${isBranch ? '?branch' : ''}`)
 export const loadChange = (chat: string, isBranch: boolean, path: string) =>

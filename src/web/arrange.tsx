@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { buzz, isCalm } from './native'
+import { buzz, isCalm, TIME } from './native'
 import { Icon, PIN, Sheet } from './ui'
 
 export type Entry = { id: string; name: string; about?: string; isPinned?: boolean }
@@ -90,7 +90,7 @@ export function Arrange({ title, about, entries, onOrder, onReset, onClose }: {
       if (!box.current) return
       if (to !== d.from) move(d.from, to)
       else row.style.transform = ''
-    }, isCalm() ? 0 : 220)
+    }, isCalm() ? 0 : TIME)
   }
 
   return (

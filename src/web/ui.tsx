@@ -1,7 +1,6 @@
-import type { ComponentChildren } from 'preact'
+import type { ComponentChildren, RefObject } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { TIME } from './glide'
-import { buzz, EASE, isCalm } from './native'
+import { buzz, EASE, isCalm, QUICK, TIME } from './native'
 
 export const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>
 export const TICK = 'm4.5 10.5 3.5 3.5 7.5-8'
@@ -58,6 +57,19 @@ export function Fold({ isOpen, look = '', children }: { isOpen: boolean; look?: 
   return <div class={isOpen ? 'folded' : 'folded closing'} inert={!isOpen}><div class={look}>{children()}</div></div>
 }
 
+// What fills the screen fades out, from wherever it was dragged to.
+export function fadeOut(el: HTMLElement) {
+  if (isCalm()) return
+  const picture = el.cloneNode(true) as HTMLElement
+  picture.removeAttribute('open')
+  picture.classList.add('leaving')
+  picture.inert = true
+  picture.ariaHidden = 'true'
+  ;(el.parentElement?.closest('dialog[open]') ?? document.body).append(picture)
+  const leaving = picture.animate([{ opacity: 1 }, { opacity: 0 }], { duration: QUICK, easing: 'ease-out', fill: 'forwards' })
+  leaving.onfinish = leaving.oncancel = () => picture.remove()
+}
+
 // A closed sheet is gone at once, however it closed. A picture of it slides out.
 function slideOut(sheet: HTMLDialogElement) {
   if (isCalm()) return
@@ -76,12 +88,41 @@ function slideOut(sheet: HTMLDialogElement) {
   ;(sheet.parentElement?.closest('dialog[open]') ?? document.body).append(shade, picture)
   const body = picture.querySelector('.sheet-body')
   if (body) body.scrollTop = sheet.querySelector('.sheet-body')!.scrollTop
-  shade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' })
-  const leaving = picture.animate([{ transform: from }, { transform: 'translateY(100%)' }], { duration: 340, easing: EASE, fill: 'forwards' })
+  shade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: TIME, easing: EASE, fill: 'forwards' })
+  const leaving = picture.animate([{ transform: from }, { transform: 'translateY(100%)' }], { duration: TIME, easing: EASE, fill: 'forwards' })
   leaving.onfinish = leaving.oncancel = () => {
     picture.remove()
     shade.remove()
   }
+}
+
+// A sheet that gets taller or shorter while it is open slides to its new height
+// instead of jumping there. Its buttons stay where they are.
+function useSteady(dialog: RefObject<HTMLDialogElement | null>) {
+  useLayoutEffect(() => {
+    const el = dialog.current!
+    const room = () => document.documentElement.style.getPropertyValue('--height')
+    let was = { height: el.offsetHeight, room: room() }
+    const watcher = new ResizeObserver(() => {
+      const now = { height: el.offsetHeight, room: room() }
+      const by = now.height - was.height
+      // The keyboard brings its own movement.
+      const isOwn = now.room === was.room
+      was = now
+      if (!isOwn || !el.open || Math.abs(by) < 2 || by < -now.height || isCalm()) return
+      const time = { duration: TIME, easing: EASE, composite: 'add' as const }
+      const sliding = el.animate([{ transform: `translateY(${by}px)` }, { transform: 'translateY(0)' }], time)
+      const foot = el.querySelector(':scope > footer')
+      if (by > 0) foot?.animate([{ transform: `translateY(${-by}px)` }, { transform: 'translateY(0)' }], time)
+      else {
+        // Shorter, it starts too high, so its color goes on below it.
+        el.style.boxShadow = `0 ${-by}px 0 var(--raised)`
+        sliding.onfinish = () => (el.style.boxShadow = '')
+      }
+    })
+    watcher.observe(el)
+    return () => watcher.disconnect()
+  }, [])
 }
 
 // Slides up from the bottom. A drag down, a tap beside it or Back closes it.
@@ -93,8 +134,11 @@ export function Sheet({ titleId, look = '', isStuck = false, onClose, children }
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
+    // As far as at the start, also when it grows on the way.
+    el.style.setProperty('--rise', `${el.offsetHeight}px`)
     return () => slideOut(el)
   }, [])
+  useSteady(dialog)
 
   const settle = (e: PointerEvent) => {
     const el = dialog.current!
@@ -105,7 +149,7 @@ export function Sheet({ titleId, look = '', isStuck = false, onClose, children }
       return onClose()
     }
     el.style.transform = ''
-    if (by > 0 && !isCalm()) el.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 340, easing: EASE })
+    if (by > 0 && !isCalm()) el.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: TIME, easing: EASE })
   }
 
   return (

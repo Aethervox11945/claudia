@@ -137,6 +137,7 @@ export type TerminalEvent =
   | { k: 'all'; cwd: string; runs: TerminalRun[] }
   | { k: 'run'; run: TerminalRun }
   | { k: 'out'; id: string; text: string }
+  | { k: 'closed' }
   | { k: 'end'; id: string; code: number; isStopped: boolean; endedAt: number; cwd: string }
 export const MAX_TERMINALS = 4
 

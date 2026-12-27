@@ -29,7 +29,7 @@ const index = new ChatIndex()
 await index.refresh()
 const terminals = new Terminals(index)
 after(() => {
-  terminals.close()
+  terminals.closeAll()
   rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 })
 })
 
@@ -44,7 +44,7 @@ async function until<T>(what: string, look: () => T | undefined | false, ms = 20
 async function watch(n: number) {
   const server = createServer((_, res) => (res.writeHead(200), terminals.watch(res, 'phone', chat, n)))
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
-  const state = { runs: [] as TerminalRun[], cwd: '', close: () => (server.closeAllConnections(), server.close()), isEnded: false }
+  const state = { runs: [] as TerminalRun[], cwd: '', close: () => (server.closeAllConnections(), server.close()), isEnded: false, isClosed: false }
   get({ port: (server.address() as AddressInfo).port, host: '127.0.0.1' }, res => {
     let left = ''
     res.setEncoding('utf8').on('end', () => (state.isEnded = true)).on('error', () => undefined).on('data', d => {
@@ -53,6 +53,7 @@ async function watch(n: number) {
       for (const part of parts.filter(p => p.startsWith('data: '))) {
         const e = JSON.parse(part.slice(6))
         if (e.k === 'all') Object.assign(state, { runs: e.runs, cwd: e.cwd })
+        if (e.k === 'closed') state.isClosed = true
         if (e.k === 'run') state.runs.push(e.run)
         if (e.k === 'out') state.runs.find(r => r.id === e.id)!.text += e.text
         if (e.k === 'end') (Object.assign(state.runs.find(r => r.id === e.id)!, { code: e.code, isStopped: e.isStopped }), (state.cwd = e.cwd))
@@ -118,6 +119,29 @@ test('Stop ends a command with all it started', async () => {
   await new Promise(r => setTimeout(r, 300))
   assert.equal(readFileSync(beat, 'utf8'), last)
   t.close()
+})
+
+test('closing a terminal ends its command, and it opens again empty', async () => {
+  const t = await watch(3)
+  const beat = join(root, 'closed.txt').replaceAll('\\', '/')
+  terminals.run(chat, 3, randomUUID(), node(`setInterval(() => require('fs').writeFileSync('${beat}', String(Date.now())), 50)`))
+  await until('it to run', () => existsSync(beat))
+  assert.ok(terminals.open(chat).includes(3))
+  terminals.close(chat, 3)
+  assert.ok(!terminals.open(chat).includes(3))
+  assert.deepEqual(terminals.running(chat), [])
+  await until('the phone to hear of it', () => t.isEnded)
+  assert.equal(t.isClosed, true)
+  await new Promise(r => setTimeout(r, 1500))
+  const last = readFileSync(beat, 'utf8')
+  await new Promise(r => setTimeout(r, 300))
+  assert.equal(readFileSync(beat, 'utf8'), last)
+  t.close()
+  const again = await watch(3)
+  assert.deepEqual([again.runs, again.cwd], [[], project])
+  again.close()
+  // One that was never opened.
+  terminals.close('no-such-chat', 1)
 })
 
 test('very long output keeps its end', async () => {

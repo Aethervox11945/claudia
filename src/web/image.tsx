@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { buzz } from './native'
-import { CROSS, Icon } from './ui'
+import { CROSS, fadeOut, Icon } from './ui'
 
 const MOST = 6
 type Place = { scale: number; x: number; y: number }
@@ -12,7 +12,11 @@ function Viewer({ src, saveAs, onClose }: { src: string; saveAs?: string; onClos
   const img = useRef<HTMLImageElement>(null)
   const [isBig, setBig] = useState(false)
   const hand = useRef({ place: HOME, base: HOME, from: { x: 0, y: 0, gap: 0 }, fingers: new Map<number, { x: number; y: number }>(), downAt: 0, isStill: true, tapAt: 0 }).current
-  useEffect(() => dialog.current?.showModal(), [])
+  useLayoutEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    return () => fadeOut(el)
+  }, [])
 
   const put = (place: Place, isEasing = false) => {
     hand.place = place

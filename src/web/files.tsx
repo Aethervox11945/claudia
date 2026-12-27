@@ -5,6 +5,7 @@ import { cleanPath, isSeen, pathsIn } from '../shared/paths'
 import type { ChatFile } from '../shared/types'
 import { ApiError, loadFiles, loadText } from './api'
 import { Code } from './copy'
+import { glide } from './glide'
 import { Picture } from './image'
 import { Markdown } from './markdown'
 import { Icon, Loading, Sheet } from './ui'
@@ -65,7 +66,7 @@ function FileList({ chat, at, files }: { chat: string; at: number; files: ChatFi
         </div>
       )}
       {(isAll ? others : others.slice(0, MOST)).map(f => <FileCard key={f.i} chat={chat} at={at} file={f} />)}
-      {!isAll && others.length > MOST && <button class="quiet" onClick={() => setAll(true)}>Show {others.length - MOST} more</button>}
+      {!isAll && others.length > MOST && <button class="quiet" onClick={e => glide(e.currentTarget, () => setAll(true))}>Show {others.length - MOST} more</button>}
     </div>
   )
 }

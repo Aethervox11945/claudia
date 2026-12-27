@@ -1,7 +1,7 @@
 import { flushSync } from 'preact/compat'
 import { useLayoutEffect, useRef } from 'preact/hooks'
 import type { RefObject } from 'preact'
-import { EASE, isCalm } from './native'
+import { EASE, isCalm, TIME } from './native'
 
 // Things that move when something opens, closes or changes places. The page is
 // laid out once, as it will be. Then whatever moved is drawn where it was and
@@ -10,8 +10,6 @@ import { EASE, isCalm } from './native'
 // A scroller with `data-glider` names what in it moves. In a `.folded` box, a
 // clip slides one way and what is in it the other, so the content stands still
 // while its lower edge moves, in step with everything below.
-
-export const TIME = 340
 
 type Shot = { rows: Map<HTMLElement, number>; folds: Map<HTMLElement, number> }
 
@@ -113,4 +111,36 @@ export function useGlide(root: RefObject<HTMLElement | null>, isOn: boolean) {
     if (old.current && root.current) play(root.current, old.current, true)
     old.current = undefined
   })
+}
+
+// Goes to another page inside a box, the way screens do: deeper comes in from
+// the right over the old one, back uncovers what is below. `top` is where the
+// new page is scrolled to.
+export function turn(box: HTMLElement | null, isBack: boolean, change: () => void, top = 0) {
+  const old = box?.firstElementChild
+  if (!box || !old || isCalm()) {
+    flushSync(change)
+    return box?.scrollTo(0, top)
+  }
+  for (const left of box.querySelectorAll('.page.old')) left.remove()
+  const picture = old.cloneNode(true) as HTMLElement
+  const was = old.getBoundingClientRect().top
+  flushSync(change)
+  box.scrollTo(0, top)
+  const page = box.firstElementChild as HTMLElement
+  const by = was - page.getBoundingClientRect().top
+  picture.classList.add('old')
+  picture.inert = true
+  picture.ariaHidden = 'true'
+  picture.style.top = `${by}px`
+  box.append(picture)
+  const over = [{ transform: 'translateX(100%)' }, { transform: 'none' }]
+  const under = [{ transform: 'translateX(-22%)', opacity: 0 }, { transform: 'none', opacity: 1 }]
+  const time = { duration: TIME, easing: EASE, fill: 'both' as const }
+  // The one that comes or goes on the right is on top.
+  page.style.zIndex = isBack ? '0' : '1'
+  const coming = page.animate(isBack ? under : over, time)
+  const going = picture.animate((isBack ? over : under).toReversed(), time)
+  coming.onfinish = () => coming.cancel()
+  going.onfinish = going.oncancel = () => picture.remove()
 }

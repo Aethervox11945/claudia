@@ -72,8 +72,10 @@ export function buzz(feel: Feel = 'tap') {
   else if (hasSwitch()) tick()
 }
 
-// One way of moving for everything, the same as in style.css.
+// One way of moving for everything, the same as in style.css: `--ease`, `--slow` and `--quick`.
 export const EASE = 'cubic-bezier(.32, .72, 0, 1)'
+export const TIME = 360
+export const QUICK = 200
 
 // What arrives while a screen slides in waits for it: drawing a long chat then
 // would make the slide stutter.
