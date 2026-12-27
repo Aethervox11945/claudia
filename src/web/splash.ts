@@ -1,16 +1,19 @@
-import { buzz, isCalm, TIME } from './native'
+import { buzz, isCalm } from './native'
 import { applyLook } from './theme'
 
 // The page starts with it, see index.html. The app loads behind it meanwhile.
-const ENOUGH = 1600
+const ENOUGH = 1450
+// As in style.css.
+const AWAY = 500
 
 export function endSplash() {
   const splash = document.getElementById('splash')
   if (!splash) return
   const leave = () => {
-    applyLook()
     splash.classList.add('leaving')
-    setTimeout(() => splash.remove(), isCalm() ? 0 : TIME)
+    // The bar at the top is the last it uncovers, and most of the way is quick.
+    setTimeout(applyLook, isCalm() ? 0 : AWAY / 2)
+    setTimeout(() => splash.remove(), isCalm() ? 0 : AWAY)
   }
   // Nobody who tapped a notification wants to wait for it.
   if (location.hash.startsWith('#/chat/')) return leave()
