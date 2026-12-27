@@ -511,6 +511,7 @@ button.choice:active, .choice[aria-pressed=true] { background: var(--soft); }
 a.about:active { background: var(--soft); }
 .about p { flex: 1; min-width: 0; line-height: 1.35; }
 .about b { font-weight: 600; }
+.maker { color: var(--accent); }
 .about .sub { display: block; margin-top: 2px; }
 .about img { width: 44px; }
 .about svg { color: var(--muted); }

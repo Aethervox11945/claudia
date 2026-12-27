@@ -57,7 +57,7 @@ function About() {
       <div class="group">
         <div class="about"><img src="/icon.svg?v=2" alt="" /><p><b>Claudia</b><span class="sub">Your PC's Claude Code, on your phone. Not made by Anthropic.</span></p></div>
         <a class="about" href="https://github.com/Aethervox11945" target="_blank" rel="noopener noreferrer">
-          <p><b>Made by Aethervox</b><span class="sub">github.com/Aethervox11945</span></p><Icon d="M8 4.5H4.5v11h11V12M11.5 4.5h4v4M15 5l-6 6" />
+          <p><b>Made by <span class="maker">Aethervox</span></b><span class="sub">github.com/Aethervox11945</span></p><Icon d="M8 4.5H4.5v11h11V12M11.5 4.5h4v4M15 5l-6 6" />
         </a>
       </div>
     </section>
