@@ -1,5 +1,7 @@
 // What the helper sends to the phone.
 
+import type { StepChange } from './steps'
+
 export type ChatState = 'working' | 'waiting' | 'open' | 'closed'
 
 export type Chat = {
@@ -31,8 +33,8 @@ export type Item = Base &
   (
     | { k: 'user'; id?: string; text: string; images: number[]; files?: string[] }
     | { k: 'text'; id?: string; text: string }
-    | { k: 'tool'; id: string; name: string; label: string; detail: string; cut: boolean; diff?: DiffLine[]; path?: string; questions?: Question[] }
-    | { k: 'result'; id: string; text: string; cut: boolean; error: boolean; diff?: DiffLine[]; images: number[]; answers?: Record<string, string> }
+    | { k: 'tool'; id: string; name: string; label: string; detail: string; cut: boolean; diff?: DiffLine[]; path?: string; questions?: Question[]; step?: StepChange }
+    | { k: 'result'; id: string; text: string; cut: boolean; error: boolean; diff?: DiffLine[]; images: number[]; answers?: Record<string, string>; step?: StepChange }
     | { k: 'note'; text: string }
   )
 

@@ -8,7 +8,7 @@ import { after, before, test } from 'node:test'
 import { forThisRun, reveal, toAsk } from '../src/server/asks'
 import { ChatIndex } from '../src/server/chats'
 import { claudeEnv, isSignedIn, Runs } from '../src/server/runs'
-import { readPage } from '../src/server/transcript'
+import { readPage, readSteps } from '../src/server/transcript'
 import type { Chat, Ask, RunView } from '../src/shared/types'
 import { isolatedEnv, startMockApi } from './mock-api'
 import type { Block } from './mock-api'
@@ -52,6 +52,10 @@ function reply(body: any): Block[] {
   const run = /do: run (.+)/.exec(text)?.[1]
   if (run) return [use('Bash', { command: run, description: 'Do a thing' })]
   if (text.includes('do: start')) return [use('mcp__phone__start_session', { title: 'Side  task', prompt: 'do: talk about the side' })]
+  if (text.includes('do: steps')) {
+    const has = (name: string) => body.tools.some((t: any) => t.name === name)
+    return has('TaskCreate') ? [use('TaskCreate', { subject: 'First step', description: 'x', activeForm: 'Doing the first' }), use('TaskCreate', { subject: 'Second step', description: 'y' })] : [use('TodoWrite', { todos: [{ content: 'First step', status: 'pending', activeForm: 'Doing the first' }, { content: 'Second step', status: 'pending', activeForm: 'z' }] })]
+  }
   if (text.includes('do: write')) return [use('Write', { file_path: join(cwd, 'w.txt'), content: 'w\n' })]
   if (text.includes('do: ask')) return [use('AskUserQuestion', { questions: [{ question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Red', description: '' }, { label: 'Blue', description: '' }] }] })]
   if (text.includes('do: plan')) {
@@ -464,4 +468,15 @@ test('a side chat knows the chat, is nested, and leaves it as it was', async () 
   const said = (await items(side)).map(i => ('text' in i ? i.text : ''))
   assert.deepEqual(said, ['The first message', 'The first answer', 'A question on the side', 'Hello.'])
   assert.match(JSON.stringify(asked.at(-1).messages), /The first answer/)
+})
+
+test('the task list Claude keeps can be shown', async () => {
+  const id = await newChat()
+  await send(id, 'do: steps')
+  await ended(id)
+  const { all, at } = await readSteps(index.pathOf(id)!, Infinity)
+  assert.deepEqual(all.map(s => [s.text, s.state]), [['First step', 'pending'], ['Second step', 'pending']])
+  assert.ok(at > 0)
+  // Those kept with numbers have got them, or no change would find them.
+  if (all[0]!.call) assert.ok(all.every(s => s.id), JSON.stringify(all))
 })

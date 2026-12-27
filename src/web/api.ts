@@ -1,5 +1,6 @@
 import type { Approval, Account, Append, Changes, Chat, ChatFile, Choice, Delta, Device, DiffLine, Entry, Folder, Item, Model, Outgoing, Page, Plan, RunChange, Settings, Tasks, Tokens } from '../shared/types'
 
+import type { Steps } from '../shared/steps'
 import { buzz, settled } from './native'
 
 export class ApiError extends Error {
@@ -108,6 +109,8 @@ export const answerAsk = (chat: string, answer: { ask: string; choice: Choice; n
 
 export const loadPage = (chat: string, before?: number) =>
   call<Page>(`/api/chats/${chat}/messages${before === undefined ? '' : `?before=${before}`}`)
+
+export const loadSteps = (chat: string, to: number) => call<Steps>(`/api/chats/${chat}/steps?to=${to}`)
 
 export const loadLine = (chat: string, at: number) => call<{ items: Item[] }>(`/api/chats/${chat}/line?at=${at}`)
 

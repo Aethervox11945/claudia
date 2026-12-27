@@ -17,7 +17,7 @@ import { toSubscription } from './push'
 import type { Push } from './push'
 import { RunRefusal } from './runs'
 import type { Runs } from './runs'
-import { lastSettings, readImage, readLine, readPage, readRecord } from './transcript'
+import { lastSettings, readImage, readLine, readPage, readRecord, readSteps } from './transcript'
 import { listChanges, readChange } from './changes'
 import { listFiles, listFolder, openFile, openIn } from './files'
 import { listTasks, readTask } from './tasks'
@@ -424,7 +424,7 @@ export function createHelper({ auth, index, live, runs, terminals = new Terminal
       return
     }
 
-    const [, id, what] = /^\/api\/chats\/([\w-]+)\/(messages|line|image|files|file|settings)$/.exec(url.pathname) ?? []
+    const [, id, what] = /^\/api\/chats\/([\w-]+)\/(messages|line|image|files|file|settings|steps)$/.exec(url.pathname) ?? []
     if (id && what) {
       if (!index.pathOf(id)) await index.refresh()
       const path = index.pathOf(id)
@@ -459,6 +459,10 @@ export function createHelper({ auth, index, live, runs, terminals = new Terminal
         const found = line && (await openFile(line, cwd, param('i') ?? 0))
         if (!found) throw new Refusal(404, 'This file is no longer on the PC.')
         await sendFile(req, res, found, url.searchParams.has('save'))
+        return
+      }
+      if (what === 'steps') {
+        json(req, res, 200, await readSteps(path, param('to') ?? 0))
         return
       }
       if (what === 'settings') {

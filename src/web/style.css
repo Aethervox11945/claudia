@@ -618,3 +618,24 @@ html:has(#splash), #splash { background: var(--bg); animation: blend .5s .06s ea
 .terminal-foot .field { flex: 1; min-width: 0; height: 48px; font-family: var(--mono); }
 .terminal-foot .button { flex: none; height: 48px; }
 .terminal-foot .go { background: var(--accent); color: var(--on-accent); }
+
+/* What Claude is doing */
+.working .one-line, .progress-head .one-line { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.working time { flex: none; }
+.status > p:first-child { display: flex; align-items: center; min-width: 0; color: var(--text); font-size: var(--t3); }
+.status .one-line { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.progress { overflow: hidden; border: 1px solid var(--line); border-radius: var(--r3); background: var(--raised); }
+.progress-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px 0 16px; font-weight: 600; text-align: left; }
+.progress-head .one-line { flex: 1; }
+.progress-head .sub { flex: none; font-weight: 400; font-variant-numeric: tabular-nums; }
+.progress-bar { height: 2px; background: var(--line); }
+.progress-bar svg { display: block; width: 100%; height: 100%; stroke: none; fill: var(--accent); }
+.progress-bar rect { transition: width .5s var(--ease); }
+.progress ol { margin: 0; padding: 8px 16px 12px; list-style: none; }
+.progress li { display: flex; gap: 10px; padding: 5px 0; line-height: 1.4; }
+.progress li.completed { color: var(--muted); }
+.progress li.in_progress { font-weight: 600; }
+.step-mark { display: grid; place-items: center; flex: none; width: 18px; height: 1.4em; color: var(--accent); }
+.step-mark svg { width: 17px; stroke-width: 2.25; animation: stamp .25s var(--ease); }
+.step-mark i { width: 12px; height: 12px; border: 1.5px solid var(--muted); border-radius: 50%; }
+.step-mark .pulse { margin: 0; vertical-align: 0; }

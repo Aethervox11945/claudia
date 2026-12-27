@@ -12,6 +12,7 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **Send now:** a message you send while Claude works waits its turn. **Send now** under it stops what Claude is doing and sends it right away.
 - **Photos and files:** tap **+** beside the message box and choose **Camera**, **Photos** or **Files**. Up to 10 per message, 25 MB each.
 - **See what Claude made:** pictures and files that Claude names in an answer are right below it. Tap to look at them, or save them on your phone. Code files open from links and from **Open file** under an edit.
+- **See how far Claude is:** its steps are ticked off in the chat as it goes, and a line below tells what it is doing right now, also for work on the PC. Tap the steps to fold them.
 - **Beside a chat:** the three dots at the top of a chat open:
   - **Changes:** what git says is new, edited or deleted, not committed yet or on the whole branch.
   - **Files:** the project folder, to look at or save files.

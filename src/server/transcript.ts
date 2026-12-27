@@ -1,9 +1,11 @@
 import { open } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 
+import { play } from '../shared/steps'
+import type { Steps } from '../shared/steps'
 import type { Cut, Item, Page } from '../shared/types'
 import { imagesIn, typeOfImage } from './image'
-import { CutFinder, parseLine } from './parse'
+import { CutFinder, isWorthParsing, parseLine } from './parse'
 import type { Json, Row } from './parse'
 
 const NEWLINE = 0x0a
@@ -182,27 +184,42 @@ export async function readLine(path: string, at: number): Promise<Item[]> {
 }
 
 // The lines `isWanted` picks by their bytes, from the newest part of a chat.
-export async function readRecords(path: string, isWanted: (line: Buffer) => boolean): Promise<Json[]> {
+async function scan(path: string, isWanted: (line: Buffer) => boolean, each: (line: Buffer, at: number) => void, to = Infinity): Promise<void> {
   const file = await open(path, 'r')
   try {
-    const { size } = await file.stat()
+    const size = Math.min(to, (await file.stat()).size)
     const from = Math.max(0, size - BUDGET)
     const buffer = await readRange(file, from, size)
-    const found: Json[] = []
     for (let start = from === 0 ? 0 : buffer.indexOf(NEWLINE) + 1, end; (end = buffer.indexOf(NEWLINE, start)) !== -1; start = end + 1) {
       const line = buffer.subarray(start, end)
-      if (!isWanted(line)) continue
-      try {
-        found.push(JSON.parse(line.toString('utf8')))
-      } catch {
-        // Not whole.
-      }
+      if (isWanted(line)) each(line, from + start)
     }
-
-    return found
   } finally {
     await file.close()
   }
+}
+
+export async function readRecords(path: string, isWanted: (line: Buffer) => boolean): Promise<Json[]> {
+  const found: Json[] = []
+  await scan(path, isWanted, line => {
+    try {
+      found.push(JSON.parse(line.toString('utf8')))
+    } catch {
+      // Not whole.
+    }
+  })
+
+  return found
+}
+
+const HAS_STEP = ['"TodoWrite"', '"TaskCreate"', '"TaskUpdate"', '__update_plan"', '"task":{"id"']
+
+// Claude's task list as it was at byte `to`.
+export async function readSteps(path: string, to: number): Promise<Steps> {
+  const items: Item[] = []
+  await scan(path, line => isWorthParsing(line) && HAS_STEP.some(s => line.includes(s)), (line, at) => items.push(...(parseLine(line, at)?.items ?? [])), to)
+
+  return play({ all: [], at: 0 }, items.filter(i => i.k === 'tool' || i.k === 'result'))
 }
 
 export async function readRecord(path: string, at: number): Promise<Json | undefined> {

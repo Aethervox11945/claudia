@@ -3,7 +3,9 @@ import { glide } from './glide'
 import { memo } from 'preact/compat'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Append, Chat, Cut, Delta, DiffLine, Item, RunView, Sent } from '../shared/types'
-import { ApiError, loadLine, loadPage, sendNow } from './api'
+import { play } from '../shared/steps'
+import type { Steps } from '../shared/steps'
+import { ApiError, loadLine, loadPage, loadSteps, sendNow } from './api'
 import type { Connection } from './api'
 import { ChatActions, MessageActions } from './actions'
 import { Composer } from './composer'
@@ -12,6 +14,7 @@ import { OpenFile, SentFiles, WithFiles } from './files'
 import { Images } from './image'
 import { Markdown } from './markdown'
 import { buzz, useHold } from './native'
+import { doingNow, StepList, Working } from './progress'
 import { Picks, QuestionRow } from './question'
 import { AskSheet } from './sheet'
 import { TakeOver } from './takeover'
@@ -183,26 +186,6 @@ const Answer = memo(function Answer({ chat, at, text }: { chat: string; at: numb
   )
 })
 
-const lasted = (seconds: number) => (seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`)
-
-function Working({ state, since }: { state: RunView['state']; since: number | undefined }) {
-  const [start] = useState(Date.now)
-  const [now, setNow] = useState(start)
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  // The clocks of the PC and the phone can differ a little.
-  const seconds = Math.max(0, Math.round((now - Math.min(since ?? start, start)) / 1000))
-  return (
-    <p class="working">
-      <span class="pulse" aria-hidden="true" />
-      <span role="status">{state === 'stopping' ? 'Stopping' : state === 'waiting' ? 'Waiting for your answer' : 'Working'}</span>
-      {state === 'working' && seconds > 2 && <time>{lasted(seconds)}</time>}
-    </p>
-  )
-}
-
 // A session Claude started from here: a tap leads there.
 function SessionRow({ chat, call, family }: { chat: string; call: Call; family: Chat[] }) {
   const said = call.result?.text ?? ''
@@ -262,6 +245,9 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
   const opened = useRef(Infinity)
   const [isMenu, setMenu] = useState(false)
   const [tool, setTool] = useState<Tool>()
+  // The task list when the chat was opened, and what has changed it since.
+  const [before, setBefore] = useState<Steps>()
+  const [stepped, setStepped] = useState<Item[]>([])
   // The height below the first message, to hold the view while older ones land above.
   const below = useRef<number | undefined>(undefined)
 
@@ -277,6 +263,8 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
       setData({ items: page.items, cuts: page.cuts, start: page.start, more: page.more })
       atEnd.current = true
       opened.current = page.end
+      setStepped([])
+      loadSteps(id, page.end).then(setBefore, () => setBefore({ all: [], at: 0 }))
       connection.follow(id, page.end)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Can't reach your PC.")
@@ -288,6 +276,8 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
   useEffect(() => {
     hooks.append = a => {
       if (!atEnd.current && a.items.length > 0) setHasNew(true)
+      const changes = a.items.filter(i => 'step' in i && i.step)
+      if (changes.length > 0) setStepped(old => [...old, ...changes])
       setData(d => {
         if (!d) return d
         let items = [...d.items, ...a.items]
@@ -396,6 +386,12 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
     if (wasRunning.current && !isRunning) buzz(run === null ? 'done' : 'error')
     wasRunning.current = isRunning
   }, [isRunning])
+  const steps = useMemo(() => before && play(before, stepped as Extract<Item, { k: 'tool' }>[]), [before, stepped])
+  const isWorking = isRunning || state === 'working' || state === 'waiting'
+  const lastAsked = useMemo(() => data?.items.findLast(i => i.k === 'user')?.at ?? 0, [data])
+  // One from long ago is no news.
+  const hasSteps = steps !== undefined && steps.all.length > 0 && steps.at > lastAsked
+  const doing = useMemo(() => doingNow(data?.items ?? []), [data])
   const since = useMemo(() => data?.items.findLast(i => i.k === 'user')?.time, [data])
   // The sheet shows it already.
   const isAsking = run?.asks.some(a => a.kind === 'question') === true
@@ -434,7 +430,8 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
             {rows.filter(row => !(isAsking && row.k === 'question' && !row.call.result)).map((row, i, all) => <RowView key={row.key} canPick={canAnswer && messages.length === 0 && i === all.length - 1} chat={id} family={family} row={row} openId={canAnswer ? openId : undefined} isNew={(row.k === 'tools' ? row.calls[0]!.tool.at : row.k === 'edit' || row.k === 'question' || row.k === 'session' || row.k === 'files' ? row.call.tool.at : row.item.at) >= opened.current} onSent={onSent} />)}
             {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine arrive">{m.text}<Files names={m.files} /></div>)}
             {partials.map(p => <Markdown key={p.key} text={p.text} />)}
-            {isRunning && <Working state={run.state} since={messages.some(m => !m.isHeld) ? undefined : since} />}
+            {hasSteps && <StepList steps={steps} isWorking={isWorking} />}
+            {isRunning && <Working state={run.state} doing={partials.length > 0 ? 'Writing' : (doing ?? 'Thinking')} since={messages.some(m => !m.isHeld) ? undefined : since} />}
             {messages.filter(m => m.isHeld).map((m, i) => <Held key={m.id} chat={id} message={m} isFirst={i === 0} canSend={isOnline && run?.state !== 'stopping'} />)}
             {!data.more && rows.length === 0 && !isRunning && <p class="hint">Nothing has been said in this chat yet.</p>}
           </div>
@@ -445,7 +442,8 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
       )}
       {state !== 'closed' && (
         <div class={`status ${state}`} role="status">
-          {state === 'working' && <p><span class="pulse" aria-hidden="true" />Working on your PC</p>}
+          {state === 'working' && <p><span class="pulse" aria-hidden="true" /><span class="one-line">{doing ?? 'Working'}</span></p>}
+          {state === 'working' && <p class="sub">On your PC</p>}
           {state === 'open' && <p>Open on your PC</p>}
           {state === 'waiting' && <>
             <p class="needs">Claude needs your answer on the PC</p>

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -25,7 +25,11 @@ import type { Block } from './mock-api'
 const config = mkdtempSync(join(tmpdir(), 'phone-demo-'))
 // Apart, as real projects are: what is in Claude's own folder is never opened.
 const code = mkdtempSync(join(tmpdir(), 'phone-demo-code-'))
-process.on('exit', () => [config, code].forEach(dir => rmSync(dir, { recursive: true, force: true })))
+process.on('exit', () => {
+  // Git writes files that can't be deleted as they are.
+  for (const path of readdirSync(code, { recursive: true }) as string[]) try { chmodSync(join(code, path), 0o666) } catch { /* Gone already. */ }
+  for (const dir of [config, code]) rmSync(dir, { recursive: true, force: true })
+})
 mkdirSync(join(config, 'sessions'))
 
 // A program that is there to be closed. It also ends with the demo.
@@ -116,6 +120,9 @@ chat('Preview the site', 'docs-site', 120, [
   calls('b2', 'Bash', { command: 'node links.mjs', description: 'Check every link', run_in_background: true }), returns('b2', 'Command running in background with ID: links01.', { backgroundTaskId: 'links01' }),
   { type: 'queue-operation', operation: 'enqueue', content: '<task-notification>\n<task-id>links01</task-id>\n<status>failed</status>\n</task-notification>' },
   says('The preview is running. Two links are broken.'),
+  calls('p1', 'mcp__app__update_plan', { items: [{ content: 'Start the preview', status: 'completed' }, { content: 'Check every link', status: 'in_progress' }, { content: 'Fix the two broken links', status: 'pending' }, { content: 'Look at all pages once more, also on a narrow screen', status: 'pending' }] }), returns('p1', 'Shown'),
+  calls('p2', 'mcp__app__update_plan', { advance: true }), returns('p2', 'Updated'),
+  calls('p3', 'Read', { file_path: join(docs, 'pages', 'home.md') }),
 ], 'busy')
 {
   const git = (...args: string[]) => spawnSync('git', ['-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: docs, windowsHide: true })

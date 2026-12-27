@@ -25,7 +25,8 @@ export function toRows(items: Item[], cuts: Cut[]): Row[] {
   const rows: Row[] = []
   for (const item of kept) {
     // A result whose call is on an older page waits for that page.
-    if (item.k === 'result') continue
+    // Steps have a list of their own.
+    if (item.k === 'result' || (item.k === 'tool' && item.step)) continue
     if (item.k !== 'tool') {
       rows.push({ k: item.k, key: keyOf(item), item })
       continue

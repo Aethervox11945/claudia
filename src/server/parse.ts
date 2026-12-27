@@ -1,3 +1,4 @@
+import { changeIn } from '../shared/steps'
 import type { Cut, DiffLine, Item, Question } from '../shared/types'
 import { imagesIn } from './image'
 import { splitFiles } from './uploads'
@@ -187,10 +188,11 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
     for (const b of results) {
       const { text, cut } = clip(resultText(b.content), maxDetail)
       const answers = results.length === 1 ? answersIn(j.toolUseResult) : undefined
+      const task = results.length === 1 && /^[\w-]{1,40}$/.test(String(j.toolUseResult?.task?.id ?? '')) ? String(j.toolUseResult.task.id) : undefined
       const patch = results.length === 1 ? patchLines(j.toolUseResult?.structuredPatch) : undefined
       row.items.push({
         ...place(), k: 'result', id: String(b.tool_use_id), text, error: b.is_error === true, images: placesOf(b.content),
-        cut: cut || (patch?.length ?? 0) > maxDiff, diff: patch?.slice(0, maxDiff), ...(answers ? { answers } : {}),
+        cut: cut || (patch?.length ?? 0) > maxDiff, diff: patch?.slice(0, maxDiff), ...(answers ? { answers } : {}), ...(task ? { step: { do: 'name', call: String(b.tool_use_id), id: task } as const } : {}),
       })
     }
     if (results.length > 0 || j.isMeta === true || j.isCompactSummary === true || j.isVisibleInTranscriptOnly === true) return row
@@ -218,9 +220,10 @@ export function parseLine(line: Buffer, at: number, full = false): Row | undefin
         const shown = clip(detail, maxDetail)
         const diff = inputDiff(String(b.name), input)
         const questions = questionsIn(String(b.name), input)
+        const step = changeIn(String(b.name), input, String(b.id))
         row.items.push({
           ...place(), k: 'tool', id: String(b.id), name: String(b.name), label: clip(label, 160).text, detail: shown.text, path,
-          cut: shown.cut || (diff?.length ?? 0) > maxDiff, diff: diff?.slice(0, maxDiff), ...(questions ? { questions } : {}),
+          cut: shown.cut || (diff?.length ?? 0) > maxDiff, diff: diff?.slice(0, maxDiff), ...(questions ? { questions } : {}), ...(step ? { step } : {}),
         })
       }
     }
