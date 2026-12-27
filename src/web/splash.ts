@@ -1,4 +1,4 @@
-import { isCalm } from './native'
+import { buzz, isCalm } from './native'
 import { applyLook } from './theme'
 
 // The page starts with it, see index.html. The app loads behind it meanwhile.
@@ -16,5 +16,6 @@ export function endSplash() {
   if (location.hash.startsWith('#/chat/')) return leave()
   const began = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? performance.now()
   const timer = setTimeout(leave, Math.max(0, began + (isCalm() ? 700 : ENOUGH) - performance.now()))
-  splash.addEventListener('click', () => (clearTimeout(timer), leave()), { once: true })
+  // Phones let a page vibrate only once it has been touched, so this is the first chance.
+  splash.addEventListener('click', () => (clearTimeout(timer), buzz('on'), leave()), { once: true })
 }

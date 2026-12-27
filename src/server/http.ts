@@ -17,7 +17,8 @@ import { toSubscription } from './push'
 import type { Push } from './push'
 import { RunRefusal } from './runs'
 import type { Runs } from './runs'
-import { lastSettings, readImage, readLine, readPage } from './transcript'
+import { lastSettings, readImage, readLine, readPage, readRecord } from './transcript'
+import { listFiles, openFile } from './files'
 import { TooLarge } from './uploads'
 
 export type Options = {
@@ -340,7 +341,7 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       return
     }
 
-    const [, id, what] = /^\/api\/chats\/([\w-]+)\/(messages|line|image|settings)$/.exec(url.pathname) ?? []
+    const [, id, what] = /^\/api\/chats\/([\w-]+)\/(messages|line|image|files|file|settings)$/.exec(url.pathname) ?? []
     if (id && what) {
       if (!index.pathOf(id)) await index.refresh()
       const path = index.pathOf(id)
@@ -363,6 +364,35 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
         // Kept nowhere on the phone, like the rest of a chat.
         res.writeHead(200, { 'Content-Type': image.type, 'Content-Length': image.body.length, 'Cache-Control': 'no-store' })
         res.end(image.body)
+        return
+      }
+      if (what === 'files' || what === 'file') {
+        const line = await readRecord(path, param('at') ?? 0)
+        const cwd = typeof line?.cwd === 'string' ? line.cwd : (index.get(id)?.path ?? '')
+        if (what === 'files') {
+          json(req, res, 200, { files: line ? await listFiles(line, cwd) : [] })
+          return
+        }
+        const found = line && (await openFile(line, cwd, param('i') ?? 0))
+        if (!found) throw new Refusal(404, 'This file is no longer on the PC.')
+        const isSaved = url.searchParams.has('save')
+        res.writeHead(200, {
+          'Content-Type': isSaved ? 'application/octet-stream' : found.type,
+          'Content-Length': found.size,
+          'Cache-Control': 'no-store',
+          // Whatever is in it, it can't do anything as a page.
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+          'Content-Disposition': `${isSaved || found.kind === 'other' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(found.name).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16)}`)}`,
+        })
+        if (req.method === 'HEAD' || found.size === 0) {
+          await found.file.close()
+          res.end()
+          return
+        }
+        // No more than was promised, should it be growing.
+        const stream = found.file.createReadStream({ start: 0, end: found.size - 1 })
+        stream.on('error', () => res.destroy()).pipe(res)
+        res.on('close', () => stream.destroy())
         return
       }
       if (what === 'settings') {

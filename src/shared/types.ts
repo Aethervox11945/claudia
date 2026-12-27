@@ -36,6 +36,9 @@ export type Item = Base &
     | { k: 'note'; text: string }
   )
 
+// A file on the PC that a line of the chat names. `i` is its place among those.
+export type ChatFile = { i: number; path: string; name: string; size: number; kind: 'image' | 'text' | 'other' }
+
 // Conversation between `after` and `before` was rewound and no longer counts.
 export type Cut = { after: number; before: number }
 

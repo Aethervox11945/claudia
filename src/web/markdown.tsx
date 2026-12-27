@@ -3,6 +3,7 @@ import type { Token, Tokens } from 'marked'
 import type { ComponentChildren } from 'preact'
 import { memo } from 'preact/compat'
 import { Code, Snippet } from './copy'
+import { FileLink } from './files'
 
 // Markdown becomes elements, never HTML text, so nothing in a chat can add
 // markup or scripts to the page. Raw HTML shows as the text it is.
@@ -13,7 +14,7 @@ const decode = (text: string) => text.replace(/&(amp|lt|gt|quot|nbsp|#39);/g, (_
 const isSafe = (href: string) => /^(https?:|mailto:)/i.test(href.trim())
 
 function Link({ href, children }: { href: string; children: ComponentChildren }) {
-  return isSafe(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>
+  return isSafe(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <FileLink href={href}>{children}</FileLink>
 }
 
 const inline = (tokens: Token[] | undefined): ComponentChildren => tokens?.map(one)
@@ -73,10 +74,11 @@ function block(token: Token): ComponentChildren {
   }
 }
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+// In a chat a new line is one, as in the Claude app. Files are often wrapped by hand.
+export const Markdown = memo(function Markdown({ text, isFile = false }: { text: string; isFile?: boolean }) {
   let tokens: Token[]
   try {
-    tokens = marked.lexer(text)
+    tokens = marked.lexer(text, { gfm: true, breaks: !isFile })
   } catch {
     return <div class="md"><p class="plain">{text}</p></div>
   }

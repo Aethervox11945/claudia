@@ -8,10 +8,11 @@ import type { Connection } from './api'
 import { ChatActions, MessageActions } from './actions'
 import { Composer } from './composer'
 import { Code, CopyLine } from './copy'
+import { OpenFile, SentFiles, WithFiles } from './files'
 import { Images } from './image'
 import { Markdown } from './markdown'
 import { buzz, useHold } from './native'
-import { QuestionRow } from './question'
+import { Picks, QuestionRow } from './question'
 import { AskSheet } from './sheet'
 import { TakeOver } from './takeover'
 import { BRANCH, Chevron, Fold, Icon, Loading, Offline, TopBar } from './ui'
@@ -118,7 +119,7 @@ const Edit = memo(function Edit({ chat, call: given }: { chat: string; call: Cal
       <Diff lines={isLong && !isAll ? lines.slice(0, SHORT_DIFF) : lines} />
       {isLong && <button class="quiet" onClick={() => setAll(!isAll)}>{isAll ? 'Show less' : `Show all ${lines.length} lines`}</button>}
       {(isAll || !isLong) && more}
-      {!more && !failed && kept && <CopyLine label="Copy new code" text={kept} />}
+      {!more && !failed && kept && <CopyLine label="Copy new code" text={kept}><OpenFile chat={chat} at={call.tool.at} /></CopyLine>}
       {failed && call.result?.text && <Code text={call.result.text} look="out bad" />}
     </div>
   )
@@ -169,13 +170,12 @@ const Prompt = memo(function Prompt({ chat, item }: { chat: string; item: Extrac
   )
 })
 
-const Answer = memo(function Answer({ chat, text }: { chat: string; text: string }) {
+const Answer = memo(function Answer({ chat, at, text }: { chat: string; at: number; text: string }) {
   const [isHeld, setHeld] = useState(false)
   const hold = useHold(() => setHeld(true))
   return (
     <div class="answer">
-      <div {...hold}><Markdown text={text} /></div>
-      <CopyLine text={text} />
+      <WithFiles chat={chat} at={at} text={text}><div {...hold}><Markdown text={text} /></div><CopyLine text={text} /></WithFiles>
       {isHeld && <MessageActions chat={chat} text={text} isMine={false} onClose={() => setHeld(false)} />}
     </div>
   )
@@ -215,15 +215,19 @@ function SessionRow({ chat, call, family }: { chat: string; call: Call; family: 
   )
 }
 
-function RowView({ chat, row, openId, isNew, family, onSent }: { chat: string; family: Chat[]; row: Row; openId: string | undefined; isNew: boolean; onSent: () => void }) {
+function RowView({ chat, row, openId, canPick, isNew, family, onSent }: { chat: string; family: Chat[]; row: Row; canPick: boolean; openId: string | undefined; isNew: boolean; onSent: () => void }) {
   // Decided once: what is there already doesn't arrive again.
   const [look] = useState(isNew ? 'arrive' : undefined)
   if (row.k === 'tools') return <div class={look}><Tools chat={chat} calls={row.calls} /></div>
   if (row.k === 'edit') return <div class={look}><Edit chat={chat} call={row.call} /></div>
+  if (row.k === 'files') return <div class={look}><SentFiles chat={chat} at={row.call.tool.at} other={<CallLine chat={chat} call={row.call} />} /></div>
   if (row.k === 'session') return <div class={look}><SessionRow chat={chat} call={row.call} family={family} /></div>
   if (row.k === 'question') return <QuestionRow chat={chat} call={row.call} canAnswer={row.call.tool.id === openId} onSent={onSent} />
   if (row.item.k === 'user') return <Prompt chat={chat} item={row.item} />
-  if (row.item.k === 'text') return <Answer chat={chat} text={row.item.text} />
+  if (row.item.k === 'text') return <>
+    <Answer chat={chat} at={row.item.at} text={row.item.text} />
+    {canPick && <Picks chat={chat} text={row.item.text} onSent={onSent} />}
+  </>
 
   return <p class="note">{row.item.k === 'note' && row.item.text}</p>
 }
@@ -424,7 +428,7 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
           <div class="rows" ref={content}>
             {older === 'failed' && <button class="quiet" onClick={() => void loadOlder(true)}>Couldn't load older messages. Try again</button>}
             {data.more && older !== 'failed' && <p class="note">Loading older messages</p>}
-            {rows.filter(row => !(isAsking && row.k === 'question' && !row.call.result)).map(row => <RowView key={row.key} chat={id} family={family} row={row} openId={canAnswer ? openId : undefined} isNew={(row.k === 'tools' ? row.calls[0]!.tool.at : row.k === 'edit' || row.k === 'question' || row.k === 'session' ? row.call.tool.at : row.item.at) >= opened.current} onSent={onSent} />)}
+            {rows.filter(row => !(isAsking && row.k === 'question' && !row.call.result)).map((row, i, all) => <RowView key={row.key} canPick={canAnswer && messages.length === 0 && i === all.length - 1} chat={id} family={family} row={row} openId={canAnswer ? openId : undefined} isNew={(row.k === 'tools' ? row.calls[0]!.tool.at : row.k === 'edit' || row.k === 'question' || row.k === 'session' || row.k === 'files' ? row.call.tool.at : row.item.at) >= opened.current} onSent={onSent} />)}
             {messages.filter(m => !m.isHeld).map(m => <div key={m.id} class="mine arrive">{m.text}<Files names={m.files} /></div>)}
             {partials.map(p => <Markdown key={p.key} text={p.text} />)}
             {isRunning && <Working state={run.state} since={messages.some(m => !m.isHeld) ? undefined : since} />}

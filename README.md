@@ -11,6 +11,8 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **One writer at a time:** a chat that is open on the PC can be read. To write in it, tap **Continue here**, which closes it on the PC first.
 - **Send now:** a message you send while Claude works waits its turn. **Send now** under it stops what Claude is doing and sends it right away.
 - **Photos and files:** tap **+** beside the message box and choose **Camera**, **Photos** or **Files**. Up to 10 per message, 25 MB each.
+- **See what Claude made:** pictures and files that Claude names in an answer are right below it. Tap to look at them, or save them on your phone. Code files open from links and from **Open file** under an edit.
+- **Tap to answer:** when Claude ends with choices like A, B, C or 1, 2, 3, they appear as buttons. A tap sends that answer. You can still type your own.
 - **Copy:** tap **Copy** on code, commands and Claude's messages. Tap a short snippet inside a sentence to copy just that. After copying a message, **Select a part** lets you pick just some of it.
 - **Press and hold a message** to copy it, select text or share it, or to edit and send one of yours again.
 - **Feels like an app:** popups can be dragged down to close, pictures zoom with two fingers, and light ticks answer your taps, with a rhythm of their own when Claude needs you or finishes. Turn them off under **Settings**.
@@ -58,6 +60,7 @@ Claudia keeps its own files in `claudia` inside your Claude folder, usually `C:\
 
 - A message sent from the phone doesn't appear in a Claude app window that already shows that chat. Open the chat again to see it.
 - Photos are shrunk on the phone and go to Claude inside the message. Other files are saved in `uploads` (see above), and Claude may read them there without asking. Those you sent stay until you delete them.
+- A phone can open only files that Claude names in a chat. Logins, keys, `.env` files, Claude's own folder and other computers on the network are refused, whatever a chat says.
 - New chats use your default model unless you choose one.
 
 ## If something is wrong

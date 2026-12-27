@@ -4,7 +4,7 @@ import type { FileHandle } from 'node:fs/promises'
 import type { Cut, Item, Page } from '../shared/types'
 import { imagesIn, typeOfImage } from './image'
 import { CutFinder, parseLine } from './parse'
-import type { Row } from './parse'
+import type { Json, Row } from './parse'
 
 const NEWLINE = 0x0a
 const CHUNK = 512 * 1024
@@ -179,6 +179,15 @@ export async function readLine(path: string, at: number): Promise<Item[]> {
   const line = await readRaw(path, at)
 
   return (line && parseLine(line, at, true)?.items) ?? []
+}
+
+export async function readRecord(path: string, at: number): Promise<Json | undefined> {
+  const line = await readRaw(path, at)
+  try {
+    return line && JSON.parse(line.toString('utf8'))
+  } catch {
+    return undefined
+  }
 }
 
 export async function readImage(path: string, at: number, i: number): Promise<{ type: string; body: Buffer } | undefined> {

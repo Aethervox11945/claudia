@@ -23,7 +23,9 @@ import type { Block } from './mock-api'
 // or "talk"; anything else asks to run a command.
 //   npm run demo
 const config = mkdtempSync(join(tmpdir(), 'phone-demo-'))
-process.on('exit', () => rmSync(config, { recursive: true, force: true }))
+// Apart, as real projects are: what is in Claude's own folder is never opened.
+const code = mkdtempSync(join(tmpdir(), 'phone-demo-code-'))
+process.on('exit', () => [config, code].forEach(dir => rmSync(dir, { recursive: true, force: true })))
 mkdirSync(join(config, 'sessions'))
 
 // A program that is there to be closed. It also ends with the demo.
@@ -32,7 +34,7 @@ let n = 0
 
 function chat(title: string, folder: string, minutesAgo: number, rows: object[], status?: string) {
   const id = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`
-  const cwd = join(config, 'code', folder)
+  const cwd = join(code, folder)
   mkdirSync(cwd, { recursive: true })
   const dir = join(config, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'))
   mkdirSync(dir, { recursive: true })
@@ -96,6 +98,18 @@ const askedRows = [
 chat('Thumbnails for uploads', 'storefront', 3, askedRows)
 chat('Thumbnails, asked on the PC', 'storefront', 2, askedRows, 'waiting')
 for (const [i, [title, name]] of [['Try the new checkout', 'brave-otter-1a2b'], ['Fix flaky cart test', 'calm-heron-3c4d'], ['Sketch a dark theme', 'quick-lynx-5e6f']].entries()) chat(title!, `storefront/.claude/worktrees/${name}`, 40 + i * 300, [prompt('Hi'), says('Hello.')])
+const docs = join(code, 'docs-site')
+mkdirSync(join(docs, 'out'), { recursive: true })
+writeFileSync(join(docs, 'out', 'visits.png'), chart)
+writeFileSync(join(docs, 'out', 'home page.png'), page)
+writeFileSync(join(docs, 'out', 'report.pdf'), Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(240_000)]))
+writeFileSync(join(docs, 'out', 'summary.md'), '# Visits in December\n\nMost people came through **search**.\n\n- 5,200 on the home page\n- 4,300 on the guides\n')
+writeFileSync(join(docs, 'out', 'visits.csv'), 'page,visits\nhome,5200\nguides,4300\n')
+writeFileSync(join(docs, 'build.ts'), "export const pages = ['home', 'guides']\n")
+writeFileSync(join(docs, '.env'), 'SECRET=1\n')
+chat('Chart of the visits', 'docs-site', 140, [prompt('Make a chart of the visits, and a report'), says(`The chart is in \`out/visits.png\` and the new page in [home page.png](<out/home page.png>). I wrote it up in out/summary.md, with the numbers in **out/visits.csv** and everything as ${join(docs, 'out', 'report.pdf')}.\n\nThe script is [build.ts](build.ts:1); it reads \`.env\`.`)])
+chat('Pick a layout', 'docs-site', 150, [prompt('How could the start page look?'), says('Three layouts would work:\n\n**A) One column:** calm, and quick to read\n**B) Cards:** more on one screen\n**C) A list with pictures:** best for the guides\n\nWhich one do you want?')])
+chat('Before the release', 'docs-site', 160, [prompt('What do you need to know?'), says('Two things before I start:\n\n1. Which version is it?\n   A. 2.4\n   B. 3.0\n2. Where should it go first?\n   A. The test site\n   B. Straight to everyone')])
 chat('Release notes draft', 'docs-site', 130, [prompt('Draft the release notes'), says('Here is a first draft.')], 'idle')
 const long: object[] = []
 for (let i = 1; i <= 400; i++) long.push(prompt(`Question ${i}`), says(`Answer ${i}. ${'This one explains a little more. '.repeat(i % 7)}`))
@@ -142,7 +156,7 @@ const api = await startMockApi(body => {
     { question: 'Where should the finished index be kept?', header: 'Storage', multiSelect: false, options: [{ label: 'In memory', description: 'Fastest, and rebuilt at every start' }, { label: 'On disk', description: 'Starts sooner, needs about 40 MB' }] },
     { question: 'Which searches should use it?', header: 'Scope', multiSelect: true, options: [{ label: 'Products', description: '' }, { label: 'Orders', description: '' }, { label: 'Customers', description: '' }] },
   ] })]
-  if (/edit/i.test(text)) return [use('Write', { file_path: join(config, 'code', 'storefront', 'warm.ts'), content: "import { build } from './search'\n\n// Runs once, before the first request.\nexport const index = await build()\n" })]
+  if (/edit/i.test(text)) return [use('Write', { file_path: join(code, 'storefront', 'warm.ts'), content: "import { build } from './search'\n\n// Runs once, before the first request.\nexport const index = await build()\n" })]
   if (/start/i.test(text)) return [use('mcp__phone__start_session', { title: 'Write the search tests', prompt: 'Talk through the tests that the search index needs. Look at src/search.ts and list every case that has no test yet.' })]
   if (/plan/i.test(text)) return writePlan(body)
   if (/talk/i.test(text)) return [{ type: 'text', slowly: true, text: answer }]

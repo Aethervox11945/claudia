@@ -1,10 +1,12 @@
-import { useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import type { Question } from '../shared/types'
 import { ApiError, sendMessage } from './api'
 import { Choices, newDraft } from './choices'
 import { newId } from './ids'
+import { answerWith, choicesIn } from './pick'
 import { readAnswer } from './rows'
 import type { Call } from './rows'
+import { Icon, TICK } from './ui'
 
 function Asked({ q, answer }: { q: Question; answer?: string }) {
   const { picked, own } = answer === undefined ? { picked: [], own: '' } : readAnswer(q, answer)
@@ -23,6 +25,64 @@ function Asked({ q, answer }: { q: Question; answer?: string }) {
         })}
         {own && <li class="picked"><span class="mark" aria-hidden="true">✓</span><span>{own}</span></li>}
       </ul>
+    </div>
+  )
+}
+
+// The choices in Claude's last answer, to tap instead of typing "B".
+export function Picks({ chat, text, onSent }: { chat: string; text: string; onSent: () => void }) {
+  const asked = useMemo(() => choicesIn(text), [text])
+  const [picked, setPicked] = useState<number[][]>(() => asked.map(() => []))
+  const [isBusy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [attempt] = useState({ id: '', text: '' })
+  if (asked.length === 0) return null
+
+  // One question with one answer: the tap is the answer.
+  const isOne = asked.length === 1 && !asked[0]!.isMulti
+  const send = async (all: number[][]) => {
+    const said = answerWith(asked, all)
+    if (attempt.text !== said) Object.assign(attempt, { id: newId(), text: said })
+    setBusy(true)
+    setError('')
+    try {
+      await sendMessage(chat, { id: attempt.id, text: said })
+      onSent()
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Not sent: can't reach your PC. Try again.")
+      if (isOne) setPicked([[]])
+      setBusy(false)
+    }
+  }
+  const tap = (i: number, n: number) => {
+    if (isBusy) return
+    const now = picked[i]!
+    const next = asked[i]!.isMulti ? (now.includes(n) ? now.filter(x => x !== n) : [...now, n].sort((a, b) => a - b)) : [n]
+    const all = picked.map((p, at) => (at === i ? next : p))
+    setPicked(all)
+    if (isOne) void send(all)
+  }
+
+  return (
+    <div class="picks">
+      {asked.map((a, i) => (
+        <div role="group" aria-label={a.question || 'Your answer'}>
+          {asked.length > 1 && <p class="asked-title">{a.question}</p>}
+          <div class="choices">
+            {a.options.map((o, n) => {
+              const isPicked = picked[i]!.includes(n)
+              return (
+                <button key={o.key} class="choice" aria-pressed={isPicked} disabled={isBusy} onClick={() => tap(i, n)}>
+                  <span class="key" aria-hidden="true">{isPicked ? <Icon d={TICK} /> : o.key}</span>
+                  <span class="choice-text">{o.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+      <p class="error" aria-live="polite">{error}</p>
+      {!isOne && <button class="button main" disabled={isBusy || picked.some(p => p.length === 0)} onClick={() => void send(picked)}>{isBusy ? 'Sending' : 'Send'}</button>}
     </div>
   )
 }

@@ -8,6 +8,7 @@ export type Row =
   | { k: 'user' | 'text' | 'note'; key: string; item: Item }
   | { k: 'edit'; key: string; call: Call }
   | { k: 'question'; key: string; call: Call }
+  | { k: 'files'; key: string; call: Call }
   | { k: 'session'; key: string; call: Call }
   | { k: 'tools'; key: string; calls: Call[] }
 
@@ -33,6 +34,7 @@ export function toRows(items: Item[], cuts: Cut[]): Row[] {
     const last = rows.at(-1)
     if (isEdit(item)) rows.push({ k: 'edit', key: keyOf(item), call })
     else if (/^mcp__.+__start_session$/.test(item.name)) rows.push({ k: 'session', key: keyOf(item), call })
+    else if (item.name === 'SendUserFile') rows.push({ k: 'files', key: keyOf(item), call })
     else if (item.questions?.length) rows.push({ k: 'question', key: keyOf(item), call })
     else if (last?.k === 'tools') last.calls.push(call)
     else rows.push({ k: 'tools', key: keyOf(item), calls: [call] })

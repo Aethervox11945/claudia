@@ -114,6 +114,8 @@ function describeTool(name: string, input: Json): { label: string; detail: strin
           .map((q: Json) => [q?.question, ...(Array.isArray(q?.options) ? q.options.map((o: Json) => `- ${o?.label}`) : [])].join('\n'))
           .join('\n\n'),
       }
+    case 'SendUserFile':
+      return { label: 'Sent you files', detail: (Array.isArray(input.files) ? input.files : []).join('\n') }
     case 'EnterPlanMode':
       return { label: 'Started planning', detail: '' }
     case 'ExitPlanMode':

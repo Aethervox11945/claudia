@@ -58,7 +58,7 @@ const OPEN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rec
 // For the first screen: without the square behind it, and in parts that can move.
 export function logoSvg() {
   const { rays, shape, dot } = parts()
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${shape}<g class="spark" fill="${hex(CLAY)}">${dot}${rays.map(d => `<path d="${d}"/>`).join('')}</g></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${shape.replaceAll(hex(CREAM), 'currentColor')}<g class="spark" fill="${hex(CLAY)}">${dot}${rays.map(d => `<path d="${d}"/>`).join('')}</g></svg>`
 }
 export function iconSvg() {
   const { rays, shape, dot } = parts()

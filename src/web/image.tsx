@@ -7,7 +7,7 @@ type Place = { scale: number; x: number; y: number }
 const HOME: Place = { scale: 1, x: 0, y: 0 }
 
 // Pinch or double tap to zoom, drag to look around, drag down to close.
-function Viewer({ src, onClose }: { src: string; onClose: () => void }) {
+function Viewer({ src, saveAs, onClose }: { src: string; saveAs?: string; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const img = useRef<HTMLImageElement>(null)
   const [isBig, setBig] = useState(false)
@@ -89,13 +89,14 @@ function Viewer({ src, onClose }: { src: string; onClose: () => void }) {
       <div class="canvas" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}><img ref={img} src={src} alt="" draggable={false} /></div>
       <footer>
         <button class="button" onClick={() => zoomAt(isBig ? 1 : 2.5, 0, 0)}>{isBig ? 'Fit to screen' : 'Zoom in'}</button>
+        {saveAs && <a class="button" href={`${src}&save=1`} download={saveAs}>Save</a>}
         <button class="button round" aria-label="Close" onClick={onClose}><Icon d={CROSS} /></button>
       </footer>
     </dialog>
   )
 }
 
-function Picture({ src, label }: { src: string; label: string }) {
+export function Picture({ src, label, saveAs }: { src: string; label: string; saveAs?: string }) {
   const [state, setState] = useState<'ok' | 'failed'>('ok')
   const [tries, setTries] = useState(0)
   const [isOpen, setOpen] = useState(false)
@@ -106,7 +107,7 @@ function Picture({ src, label }: { src: string; label: string }) {
   return (
     <>
       <button class="picture" aria-label={label} onClick={() => setOpen(true)}><img src={address} alt="" loading="lazy" decoding="async" onError={() => setState('failed')} /></button>
-      {isOpen && <Viewer src={address} onClose={() => setOpen(false)} />}
+      {isOpen && <Viewer src={address} saveAs={saveAs} onClose={() => setOpen(false)} />}
     </>
   )
 }

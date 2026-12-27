@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { highlight } from './highlight'
 import { buzz } from './native'
@@ -86,13 +87,14 @@ export function Snippet({ text }: { text: string }) {
   )
 }
 
-export function CopyLine({ text, label = 'Copy' }: { text: string; label?: string }) {
+export function CopyLine({ text, label = 'Copy', children }: { text: string; label?: string; children?: ComponentChildren }) {
   const { run, isCopied, select, sheet } = useCopy(text, 6000)
   return (
     <>
       <div class="copy-line">
         <button onClick={() => void run()}><Icon isCopied={isCopied} /><span aria-live="polite">{isCopied ? 'Copied' : label}</span></button>
         {isCopied && <button onClick={select}>Select a part</button>}
+        {!isCopied && children}
       </div>
       {sheet}
     </>

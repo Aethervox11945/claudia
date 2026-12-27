@@ -115,7 +115,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   html:has(.asking) { background: var(--accent); }
   html:has(.sheet[open]) { background: var(--raised); }
   html:has(.viewer[open]) { background: #000; }
-  html:has(#splash:not(.leaving)) { background: #d06c48; }
 }
 
 /* Screens */
@@ -496,6 +495,10 @@ button.choice:active, .choice[aria-pressed=true] { background: var(--soft); }
 .asked .sheet-body { padding: 0; }
 .asked footer { display: flex; flex-direction: column; gap: 10px; }
 .asked .choices { background: var(--raised); }
+.picks { display: flex; flex-direction: column; gap: 14px; animation: show .25s; }
+.picks .choices { background: var(--raised); }
+.picks .asked-title { padding: 0 2px 8px; }
+.picks .error:empty { display: none; }
 .asked-title { font-weight: 600; overflow-wrap: anywhere; }
 .asked ul { margin: 8px 0 0; padding: 0; list-style: none; }
 .asked li { display: flex; gap: 10px; padding: 5px 0; color: var(--muted); overflow-wrap: anywhere; }
@@ -504,6 +507,14 @@ button.choice:active, .choice[aria-pressed=true] { background: var(--soft); }
 .asked .mark { flex: none; width: 18px; text-align: center; }
 .asked .picked { color: var(--text); font-weight: 600; }
 .asked .picked .mark { color: var(--accent); }
+
+/* Files on the PC */
+.files { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.files .session-row { width: 100%; text-align: left; }
+.files .choice-text { overflow-wrap: anywhere; }
+.file-link { display: inline; color: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); overflow-wrap: anywhere; }
+.file-sheet footer .button { display: grid; place-items: center; text-decoration: none; }
+.viewer footer a.button { display: grid; place-items: center; text-decoration: none; }
 
 /* Who made it */
 .about { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 12px 16px; text-decoration: none; transition: background-color .2s; }
@@ -523,14 +534,21 @@ a.about:active { background: var(--soft); }
 @keyframes spin { to { transform: rotate(1turn); } }
 @keyframes blink { 38% { transform: scale(.3); } 72% { transform: scale(1.14); } }
 @keyframes lift { from { opacity: 0; transform: translateY(14px); } }
-#splash { position: fixed; inset: 0; z-index: 9; background: #d06c48; color: #fdf6ec; text-align: center; }
+@keyframes blend { from { background-color: #d06c48; } }
+@keyframes bubble { from { color: #fdf6ec; } }
+@keyframes ray { from { fill: #d06c48; } }
+html:has(#splash), #splash { background: var(--bg); animation: blend .5s .06s ease-in-out both; }
+/* Past the lower edge, for phones that show the page behind their swipe bar. */
+#splash::before { content: ''; position: absolute; inset: 0 0 -120px; background: inherit; }
+#splash { position: fixed; inset: 0; z-index: 9; text-align: center; }
 /* Where the page reaches the lower edge, only the bar at the top moves its middle. */
 #splash > * { --up: min(env(safe-area-inset-bottom, 0px) * 99, var(--bars, 0px) / 2); position: absolute; margin: 0; }
-#splash > svg { left: calc(50% - 144px / 1.4); top: calc(50% - 144px / 1.4 - var(--up)); width: calc(288px / 1.4); stroke: none; transform-origin: 25% 85%; animation: nod .9s .06s ease-in-out; }
-#splash .spark { transform-box: view-box; transform-origin: 256px 238px; animation: spin 1.15s .06s var(--ease); }
+#splash > svg { left: calc(50% - 144px / 1.4); top: calc(50% - 144px / 1.4 - var(--up)); width: calc(288px / 1.4); color: var(--accent); stroke: none; transform-origin: 25% 85%; animation: nod .9s .06s ease-in-out, bubble .5s .06s ease-in-out both; }
+#splash .spark { transform-box: view-box; transform-origin: 256px 238px; fill: var(--bg); animation: spin 1.15s .06s var(--ease), ray .5s .06s ease-in-out both; }
 #splash .spark > path { transform-box: view-box; transform-origin: 256px 238px; animation: blink .75s ease-in-out; }
 #splash > b { left: 0; right: 0; top: calc(50% + 104px - var(--up)); font: 500 36px/1.1 var(--serif); letter-spacing: -.015em; animation: lift .5s .3s var(--ease) both; }
-#splash > p { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 40px); font-size: 16px; font-weight: 600; animation: lift .5s .5s var(--ease) both; }
+#splash > p { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 40px); color: var(--muted); font-size: 15px; animation: lift .5s .5s var(--ease) both; }
+#splash > p span { color: var(--accent); font-weight: 600; }
 #splash.leaving { opacity: 0; pointer-events: none; transition: opacity .3s; }
 #splash.leaving > svg { scale: 1.12; transition: scale .3s var(--ease); }
 #splash .spark > :nth-child(2) { animation-delay: 0.06s; }

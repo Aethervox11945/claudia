@@ -71,7 +71,7 @@ async function paired(headers?: Record<string, string>) {
 }
 
 test('nothing about chats is given without pairing', async () => {
-  for (const path of ['/api/devices', '/api/events', `/api/chats/${ID}/messages`, `/api/chats/${ID}/line?at=0`, `/api/chats/${ID}/image?at=0&i=0`, '/api/nope'])
+  for (const path of ['/api/devices', '/api/events', `/api/chats/${ID}/messages`, `/api/chats/${ID}/line?at=0`, `/api/chats/${ID}/image?at=0&i=0`, `/api/chats/${ID}/files?at=0`, `/api/chats/${ID}/file?at=0&i=0`, '/api/nope'])
     assert.equal((await ask('GET', path)).status, 401, path)
   assert.equal((await ask('GET', '/api/devices', { cookie: 'claudia=wrong' })).status, 401)
   assert.equal((await ask('GET', '/')).status, 200)
@@ -294,4 +294,28 @@ test('a paired phone can bring in more, and its code ends when it is put away', 
   assert.equal((await ask('GET', '/api/devices', { cookie })).status, 200)
   const names = auth.list().map(d => d.name)
   assert.equal(new Set(names).size, names.length)
+})
+
+test('a file that Claude names is sent, and can do nothing as a page', async () => {
+  const cookie = (await paired()).split(';')[0]!
+  const folder = join(config, 'work')
+  mkdirSync(folder, { recursive: true })
+  const real = join(tmpdir(), `phone-page-${process.pid}.html`)
+  writeFileSync(real, '<script>alert(1)</script>')
+  try {
+    const at = readFileSync(chatFile).length
+    appendFileSync(chatFile, toText([{ ...says(`Wrote \`${real}\``), cwd: folder }]))
+    const { files } = JSON.parse((await ask('GET', `/api/chats/${ID}/files?at=${at}`, { cookie })).body)
+    assert.equal(files.length, 1)
+    const shown = await ask('GET', `/api/chats/${ID}/file?at=${at}&i=0`, { cookie })
+    assert.equal(shown.body, '<script>alert(1)</script>')
+    assert.match(shown.headers['content-type'], /^text\/plain/)
+    assert.match(shown.headers['content-security-policy'], /sandbox/)
+    const saved = await ask('GET', `/api/chats/${ID}/file?at=${at}&i=0&save=1`, { cookie })
+    assert.match(saved.headers['content-disposition'], /^attachment/)
+    assert.equal((await ask('GET', `/api/chats/${ID}/file?at=${at}&i=1`, { cookie })).status, 404)
+    assert.equal((await ask('GET', `/api/chats/${ID}/file?at=${at + 3}&i=0`, { cookie })).status, 404)
+  } finally {
+    rmSync(real, { force: true })
+  }
 })

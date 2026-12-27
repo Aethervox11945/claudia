@@ -1,4 +1,4 @@
-import type { Approval, Account, Append, Chat, Choice, Delta, Device, Folder, Item, Model, Outgoing, Page, Plan, RunChange, Settings, Tokens } from '../shared/types'
+import type { Approval, Account, Append, Chat, ChatFile, Choice, Delta, Device, Folder, Item, Model, Outgoing, Page, Plan, RunChange, Settings, Tokens } from '../shared/types'
 
 import { buzz, settled } from './native'
 
@@ -110,6 +110,25 @@ export const loadPage = (chat: string, before?: number) =>
   call<Page>(`/api/chats/${chat}/messages${before === undefined ? '' : `?before=${before}`}`)
 
 export const loadLine = (chat: string, at: number) => call<{ items: Item[] }>(`/api/chats/${chat}/line?at=${at}`)
+
+const files = new Map<string, Promise<ChatFile[]>>()
+// Asked once for each answer, until the app is opened anew.
+export function loadFiles(chat: string, at: number): Promise<ChatFile[]> {
+  const path = `/api/chats/${chat}/files?at=${at}`
+  const known = files.get(path)
+  if (known) return known
+  const asked = call<{ files: ChatFile[] }>(path).then(f => f.files)
+  files.set(path, asked)
+  // None yet may mean that it is still being written.
+  asked.then(all => all.length === 0 && files.delete(path), () => files.delete(path))
+  return asked
+}
+
+export async function loadText(path: string): Promise<string> {
+  const answer = await fetch(path, { signal: AbortSignal.timeout(30_000) })
+  if (!answer.ok) throw new ApiError(answer.status, (await answer.json().catch(() => ({}))).error ?? 'Something went wrong.')
+  return answer.text()
+}
 
 export type Handlers = {
   chats(change: { full: boolean; changed: Chat[]; gone: string[] }): void
