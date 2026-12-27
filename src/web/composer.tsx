@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { Outgoing, RunView, Settings } from '../shared/types'
 import { ApprovalButton } from './approvals'
 import { ApiError, loadSettings, sendMessage, stopRun } from './api'
-import { Attachments, useAttachments } from './attach'
+import { AddSheet, Attachments, useAttachments } from './attach'
 import type { Attached } from './attach'
 import { newId } from './ids'
 import { describe, ModelSheet } from './model'
@@ -63,7 +63,7 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
   const [pick, setPick] = useState<Pick>(() => read(chat).pick ?? {})
   const [isPicking, setPicking] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
-  const picker = useRef<HTMLInputElement>(null)
+  const [isAdding, setAdding] = useState(false)
   const attached = useAttachments(read(chat).files ?? [], files => write(chat, { ...read(chat), files }))
   // The same try keeps its id, so sending again can't deliver it twice.
   const attempt = useRef<{ id: string; what: string } | undefined>(undefined)
@@ -175,11 +175,10 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
       {isNew && attached.items.length > 0 && text.trim() === '' && <p class="sub">Write a few words to start the chat.</p>}
       <div class="compose">
         <Attachments of={attached} isLocked={isSending} />
-        <input ref={picker} type="file" multiple hidden onChange={e => { attached.add(e.currentTarget.files ?? []); e.currentTarget.value = '' }} />
         <textarea ref={box} rows={1} placeholder={isRunning ? 'Add a message for after this' : hint} aria-label="Message"
           value={text} readOnly={isSending} onInput={e => { edit(e.currentTarget.value); setError('') }} onKeyDown={onKey} onPaste={onPaste} />
         <div class="compose-tools">
-          <button class="attach" aria-label="Attach photos or files" disabled={isSending || !isOnline} onClick={() => picker.current?.click()}><Icon d={PLUS} /></button>
+          <button class="attach" aria-label="Attach photos or files" disabled={isSending || !isOnline} onClick={() => setAdding(true)}><Icon d={PLUS} /></button>
           <button class="tool model" disabled={isRunning || isSending || !isOnline} aria-label={`Model and effort: ${describe(now, pick)}`} onClick={() => setPicking(true)}>
             <span>{describe(now, pick).replace(/ effort$/, '')}</span><Chevron />
           </button>
@@ -192,6 +191,7 @@ export function Composer({ chat, run, shownIds, isOnline, onSent, isNew = false,
           {isRunning && <button class="stop" onClick={stop} disabled={run.state === 'stopping'}>Stop</button>}
         </div>
       </div>
+      {isAdding && <AddSheet onAdd={files => { setAdding(false); attached.add(files) }} onClose={() => setAdding(false)} />}
       {isPicking && <ModelSheet now={now} pick={pick} onPick={choose} onClose={() => setPicking(false)} />}
     </div>
   )

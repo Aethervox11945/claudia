@@ -7,11 +7,11 @@ import { ChatView } from './chat'
 import type { ChatHooks } from './chat'
 import { List } from './list'
 import { watchInstall } from './install'
-import { applyLook } from './look'
 import { buzz, feelNative, holdStill, isCalm } from './native'
 import { NewChat } from './new'
 import { clearNotifications, keepPush } from './notifications'
 import { familyOf } from './rows'
+import { endSplash } from './splash'
 
 // Screens other than a chat.
 const SCREENS = ['accounts', 'new']
@@ -168,6 +168,9 @@ function App() {
     // Only a clear refusal means unpaired; a PC that is off is just offline.
     checkPaired().then(() => setState('ready'), e => setState(e instanceof ApiError && e.status === 401 ? 'pair' : 'ready'))
   }, [])
+  useEffect(() => {
+    if (state !== 'checking') endSplash()
+  }, [state])
   if (state === 'checking') return null
 
   return state === 'pair' ? <Pair code={code} onPaired={() => { setCode(undefined); setState('ready') }} /> : <Main onUnpaired={() => setState('pair')} />
@@ -188,7 +191,6 @@ if (window.visualViewport) {
   visualViewport!.addEventListener('scroll', fit)
 }
 
-applyLook()
 feelNative()
 watchInstall()
 render(<App />, document.getElementById('app')!)

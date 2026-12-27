@@ -87,7 +87,7 @@ export const isCalm = () => matchMedia('(prefers-reduced-motion: reduce)').match
 const FELT: [string, Feel | undefined][] = [
   ['.switch, .tap, .copy, .copy-line button', undefined],
   ['.send, .stop, .button.danger', 'firm'],
-  ['.button, .menu-row, .new-chat, .start, .attach, .tool, .held-line button, .asking', 'tap'],
+  ['.button, .menu-row, .ways label, .new-chat, .start, .attach, .tool, .held-line button, .asking', 'tap'],
   ['button, a[href], input[type=radio], input[type=checkbox]', 'tick'],
 ]
 

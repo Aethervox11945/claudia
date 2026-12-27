@@ -5,9 +5,10 @@ import { Devices } from './devices'
 import { buzz, canVibrate, isVibrating, setVibrating } from './native'
 import { InstallSetting } from './install'
 import { Notifications } from './notifications'
-import { FONTS, SIZES, THEMES, useLook } from './look'
+import { useLook } from './look'
+import { FONTS, SIZES, THEMES } from './theme'
 import { Usage } from './usage'
-import { Loading, Offline, TopBar } from './ui'
+import { Icon, Loading, Offline, TopBar } from './ui'
 
 const messageOf = (e: unknown) => (e instanceof ApiError ? e.message : "Can't reach your PC. Try again.")
 const NOTE = { expired: 'Expired. Sign in again on your PC.', 'app-only': 'Saved for the Claude app only' }
@@ -44,6 +45,20 @@ function Vibration() {
         <button class="switch" role="switch" aria-checked={isOn} onClick={() => { if (isOn) buzz('off'); setVibrating(!isOn); setOn(!isOn); if (!isOn) buzz('on') }}>
           <span>Vibration<span class="sub">Light ticks as you tap, and a rhythm when Claude needs you or finishes</span></span><i aria-hidden="true" />
         </button>
+      </div>
+    </section>
+  )
+}
+
+function About() {
+  return (
+    <section>
+      <h2>About</h2>
+      <div class="group">
+        <div class="about"><img src="/icon.svg?v=2" alt="" /><p><b>Claudia</b><span class="sub">Your PC's Claude Code, on your phone. Not made by Anthropic.</span></p></div>
+        <a class="about" href="https://github.com/Aethervox11945" target="_blank" rel="noopener noreferrer">
+          <p><b>Made by Aethervox</b><span class="sub">github.com/Aethervox11945</span></p><Icon d="M8 4.5H4.5v11h11V12M11.5 4.5h4v4M15 5l-6 6" />
+        </a>
       </div>
     </section>
   )
@@ -116,6 +131,7 @@ export function Accounts({ isRunning, isOnline, onUnpaired }: { isRunning: boole
         <Notifications isOnline={isOnline} />
         {canVibrate() && <Vibration />}
         <Devices isOnline={isOnline} onUnpaired={onUnpaired} />
+        <About />
       </main>
     </>
   )

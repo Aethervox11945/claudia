@@ -42,15 +42,27 @@ const spark = (x, y) => Math.min(...tips.map(tip => {
 }))
 
 const hex = color => `#${color.map(c => c.toString(16).padStart(2, '0')).join('')}`
-export function iconSvg() {
+function parts() {
   const [left, top, right, bottom, r] = BUBBLE
   const rays = tips.map(([x, y], i) => {
     const angle = (RAYS[i][0] * Math.PI) / 180
     const [sx, sy] = [-Math.sin(angle), Math.cos(angle)]
     const at = ([px, py], by) => `${(px + sx * by).toFixed(1)} ${(py + sy * by).toFixed(1)}`
     return `M${at(MIDDLE, THICK)}L${at([x, y], THIN)}A${THIN} ${THIN} 0 0 0 ${at([x, y], -THIN)}L${at(MIDDLE, -THICK)}z`
-  }).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="${hex(CLAY)}"/><g fill="${hex(CREAM)}"><rect x="${left}" y="${top}" width="${right - left}" height="${bottom - top}" rx="${r}"/><path d="M${TAIL.map(p => p.join(' ')).join('L')}z" stroke="${hex(CREAM)}" stroke-width="24" stroke-linejoin="round"/></g><g fill="${hex(CLAY)}"><circle cx="${MIDDLE[0]}" cy="${MIDDLE[1]}" r="${THICK}"/><path d="${rays}"/></g></svg>`
+  })
+  const shape = `<g fill="${hex(CREAM)}"><rect x="${left}" y="${top}" width="${right - left}" height="${bottom - top}" rx="${r}"/><path d="M${TAIL.map(p => p.join(' ')).join('L')}z" stroke="${hex(CREAM)}" stroke-width="24" stroke-linejoin="round"/></g>`
+
+  return { rays, shape, dot: `<circle cx="${MIDDLE[0]}" cy="${MIDDLE[1]}" r="${THICK}"/>` }
+}
+const OPEN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="${hex(CLAY)}"/>`
+// The first screen draws it bit by bit: each part can move by itself.
+export function logoSvg() {
+  const { rays, shape, dot } = parts()
+  return `${OPEN}${shape.replace('<g ', '<g class="bubble" ')}<g class="spark" fill="${hex(CLAY)}">${dot}${rays.map(d => `<path d="${d}"/>`).join('')}</g></svg>`
+}
+export function iconSvg() {
+  const { rays, shape, dot } = parts()
+  return `${OPEN}${shape}<g fill="${hex(CLAY)}">${dot}<path d="${rays.join('')}"/></g></svg>`
 }
 
 // node:zlib has this only since 20.15.

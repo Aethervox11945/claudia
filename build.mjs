@@ -1,7 +1,7 @@
 import { build } from 'esbuild'
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
-import { badge, icon, iconSvg } from './icons.mjs'
+import { badge, icon, iconSvg, logoSvg } from './icons.mjs'
 
 // --try builds the app aside, to see whether it works.
 const out = process.argv.includes('--try') ? 'node_modules/.claudia-try' : 'dist'
@@ -17,7 +17,7 @@ rmSync(out, { recursive: true, force: true })
 mkdirSync(`${out}/web`, { recursive: true })
 await build({ ...node, entryPoints: ['src/server/main.ts'], outfile: `${out}/server.mjs` })
 await build({
-  entryPoints: { app: 'src/web/main.tsx', style: 'src/web/style.css' },
+  entryPoints: { app: 'src/web/main.tsx', start: 'src/web/start.ts', style: 'src/web/style.css' },
   outdir: `${out}/web`,
   bundle: true,
   minify: true,
@@ -28,11 +28,12 @@ await build({
   logLevel: 'warning',
 })
 cpSync('src/web/static', `${out}/web`, { recursive: true })
+writeFileSync(`${out}/web/index.html`, readFileSync('src/web/static/index.html', 'utf8').replace('<!--logo-->', () => logoSvg()))
 // iOS and Android cut the corners of the full ones themselves.
 for (const [name, pixels, isFull] of [['icon-180', 180, true], ['icon-192', 192, false], ['icon-512', 512, false], ['icon-full', 512, true]]) writeFileSync(`${out}/web/${name}.png`, icon(pixels, isFull))
 writeFileSync(`${out}/web/icon-badge.png`, badge(96))
 writeFileSync(`${out}/web/icon.svg`, iconSvg())
 
-const size = ['app.js', 'style.css', 'index.html'].reduce((sum, f) => sum + gzipSync(readFileSync(`${out}/web/${f}`)).length, 0)
+const size = ['app.js', 'start.js', 'style.css', 'index.html'].reduce((sum, f) => sum + gzipSync(readFileSync(`${out}/web/${f}`)).length, 0)
 console.log(`App code: ${(size / 1024).toFixed(1)} KB gzipped`)
 if (size > 100 * 1024) throw new Error('The app is over its 100 KB budget.')

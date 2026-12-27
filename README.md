@@ -10,7 +10,7 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **Fewer questions:** tap the shield in the message box. **Ask** asks before every edit and command, **Edits** lets Claude create, change and delete files in the project, and **Auto** lets it work while Claude Code checks each action for risks. The choice is for everything you send from your phone, until you change it.
 - **One writer at a time:** a chat that is open on the PC can be read. To write in it, tap **Continue here**, which closes it on the PC first.
 - **Send now:** a message you send while Claude works waits its turn. **Send now** under it stops what Claude is doing and sends it right away.
-- **Photos and files:** tap **+** beside the message box. Up to 10 per message, 25 MB each.
+- **Photos and files:** tap **+** beside the message box and choose **Camera**, **Photos** or **Files**. Up to 10 per message, 25 MB each.
 - **Copy:** tap **Copy** on code, commands and Claude's messages. Tap a short snippet inside a sentence to copy just that. After copying a message, **Select a part** lets you pick just some of it.
 - **Press and hold a message** to copy it, select text or share it, or to edit and send one of yours again.
 - **Feels like an app:** popups can be dragged down to close, pictures zoom with two fingers, and light ticks answer your taps, with a rhythm of their own when Claude needs you or finishes. Turn them off under **Settings**.
@@ -18,7 +18,7 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **Model and effort:** tap the model name in the message box. Your choice holds for that chat.
 - **Accounts:** switch between the CLI logins saved by the account switcher. This changes the account for every Claude Code on the PC, but not for the Claude app.
 - **Plan and usage:** **Settings** shows your plan, how much of each limit is used and when it resets, and the tokens Claude Code used on this PC in the last 30 days.
-- **Appearance:** light or dark, the font of Claude's answers and the text size, for this phone.
+- **Appearance:** light, dark, Aethervox Plum, or **Auto** to follow the phone. You can also pick the font of Claude's answers and the text size. It counts for this phone only.
 - **Notifications:** when Claude needs your answer or finishes, with the chat's name and the start of its answer.
 
 ## You need
@@ -77,3 +77,5 @@ npm run demo    # made-up chats on http://localhost:4518
 ```
 
 `start.cmd --local` leaves Tailscale alone. `start.cmd --url https://...` is for an HTTPS proxy of your own.
+
+Made by [Aethervox](https://github.com/Aethervox11945).
