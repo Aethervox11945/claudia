@@ -11,7 +11,7 @@ import { Live } from './live'
 import { moveOldData } from './move'
 import { Notifier } from './notify'
 import { Push } from './push'
-import { Runs } from './runs'
+import { isSignedIn, Runs } from './runs'
 import { appFolders, Started } from './started'
 import { Tailnet } from './tailnet'
 import { Terminals } from './terminal'
@@ -57,6 +57,7 @@ const isWindow = process.stdout.isTTY === true
 let hasShown = false
 let problem: string | undefined
 let news: string | undefined
+let isNew = false
 let lastError: string | undefined
 let code: string | undefined
 let isExpired = false
@@ -75,7 +76,7 @@ function show() {
     return { id: d.id, name: d.name, isOpen, seenAt: Math.max(d.seenAt ?? 0, lastOpen.get(d.id) ?? 0) || undefined }
   })
   const text = draw({
-    phones, problem, news, isExpired, error: lastError, url: publicUrl(), local: `http://localhost:${port}`, isLocalOnly: values.local,
+    phones, problem, isSignedOut: !isSignedIn(), news, isNew, isExpired, error: lastError, url: publicUrl(), local: `http://localhost:${port}`, isLocalOnly: values.local,
     code: code && endsAt ? { text: code, endsAt } : undefined, width: process.stdout.columns ?? 100, isPlain: !isWindow,
   })
   if (text === shown) return
@@ -87,6 +88,7 @@ function showCode() {
   hasShown = true
   isExpired = false
   news = undefined
+  isNew = false
   code = auth.newCode()
   show()
 }
@@ -94,6 +96,7 @@ auth.onChange = change => {
   if (change) {
     code = undefined
     isExpired = false
+    isNew = change.paired !== undefined
     if (change.paired !== undefined) news = `${harmless(change.paired)} is paired. You can use Claude on it now.`
     // The code shown here, if any, no longer counts.
     if (change.showing !== undefined) news = `${harmless(change.showing)} is showing a code to pair another device.`
@@ -112,7 +115,8 @@ if (isWindow) {
     show()
   }
 }
-// For the minutes left, the code's end and the days since a phone was used.
+// For the minutes left, the code's end, the days since a phone was used and a
+// login that comes or goes.
 setInterval(() => {
   if (isWindow || code) show()
 }, 30_000).unref()

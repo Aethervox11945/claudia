@@ -10,9 +10,13 @@ export type Look = {
   local: string
   isLocalOnly: boolean
   problem?: string
+  // Claude Code has no login of its own: chats can be read, but not gone on with.
+  isSignedOut?: boolean
   code?: { text: string; endsAt: number }
   // What has just happened, such as a phone that was paired.
   news?: string
+  // A phone was just paired, and may still show Claudia in its browser.
+  isNew?: boolean
   isExpired?: boolean
   error?: string
   width: number
@@ -79,7 +83,7 @@ function qrOf(address: string): string[] {
 
 const typed = (code: string) => `${code.slice(0, 5)}-${code.slice(5)}`
 
-export function draw({ phones, url, local, isLocalOnly, problem, code, news, isExpired, error, width, isPlain }: Look, now = Date.now()): string {
+export function draw({ phones, url, local, isLocalOnly, problem, isSignedOut, code, news, isNew, isExpired, error, width, isPlain }: Look, now = Date.now()): string {
   const room = Math.max(40, Math.min(width, 100) - 4)
   const canConnect = url !== undefined || isLocalOnly
   const status = url ? `${good('●')} Ready for your phone` : isLocalOnly ? `${good('●')} Running, for this PC only` : problem ? `${bad('●')} Your phone can't connect yet` : `${clay('●')} Connecting to Tailscale`
@@ -90,7 +94,10 @@ export function draw({ phones, url, local, isLocalOnly, problem, code, news, isE
     '',
   ]
   if (problem && !canConnect) out.push(...wrap(problem, room), '')
+  if (isSignedOut) out.push(...wrap(`${bad('Claude Code isn\'t signed in.')} Open a terminal, type ${strong('claude')} and sign in. Until then you can read chats on your phone, but not send messages. A login in the Claude app isn't enough.`, room), '')
   if (news) out.push(good(`✓ ${news}`), '')
+  // An iPhone pairs again from its Home Screen, and has nothing left to install then.
+  if (isNew && url) out.push(...wrap(`${strong('Next:')} tap Install at the top of the list on your phone. If you opened Claudia from the Home Screen, you're done.`, room), '')
 
   if (code) {
     const minutes = Math.max(1, Math.ceil((code.endsAt - now) / 60_000))
@@ -103,7 +110,7 @@ export function draw({ phones, url, local, isLocalOnly, problem, code, news, isE
       const isBeside = room >= size + 36
       const words = (space: number) => [
         title, '',
-        ...wrap('1. Turn Tailscale on, on the phone.', space),
+        ...wrap('1. Install Tailscale on the phone, sign in with the same account as on this PC and turn it on.', space),
         ...wrap('2. Scan this with its camera.', space), '',
         dim('Or open the address above and type'), strong(clay(typed(code.text))), '',
         ...wrap(left, space).map(dim),

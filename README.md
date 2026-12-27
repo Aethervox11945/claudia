@@ -22,6 +22,7 @@ Everything runs on your own PC. Your phone needs no Claude login.
 - **Get told when it matters.** A notification arrives when Claude is finished or needs your answer.
 - **Send photos and files,** and open the ones Claude makes.
 - **Look around your project:** changes, files and a real terminal.
+- **Switch Claude accounts,** if you have more than one. [Here's how](docs/guide.md#switch-accounts).
 
 ## What you need
 
@@ -33,9 +34,13 @@ Everything runs on your own PC. Your phone needs no Claude login.
 | **Claude Code**, signed in | [How to install it](https://code.claude.com/docs/en/setup). Then open a terminal, type `claude` and sign in |
 | **Tailscale**, free for personal use | [tailscale.com/download](https://tailscale.com/download), on the PC **and** on the phone |
 
+> **You need to be signed in to Claude Code in the terminal.** Being signed in to the Claude app isn't enough: you could read your chats on the phone, but not send messages.
+
 Tailscale is a private connection between your own devices. It lets your phone reach your PC from anywhere, without opening your PC to the internet. Sign in with **the same account** on both.
 
 ## Get started
+
+> **Claudia isn't in the App Store or on Google Play.** You start it on your PC, open it in your phone's browser and add it to the Home Screen from there. The steps below take you through it.
 
 ### 1. Download Claudia
 
@@ -57,20 +62,31 @@ When it's ready, you see this:
 
 ### 3. Connect your phone
 
-1. Open Tailscale on the phone and check that it's on.
+1. Install Tailscale on the phone, sign in with the same account as on the PC and turn it on.
 2. Scan the QR code with the phone's camera and open the link.
 
 Your chats appear. That's it, your phone is paired and stays paired.
 
-### 4. Put it on your Home Screen
+### 4. Get the app on your phone
 
-Now Claudia opens like any other app, and can send you notifications.
+This puts Claudia on your Home Screen. It then opens like any other app, and can send you notifications.
 
-| iPhone | Android |
-|---|---|
-| Open the page in **Safari** | Open the page in **Chrome** |
-| Tap **Share**, then **Add to Home Screen** | Tap **Install** at the top of the list |
-| If the new app asks for a code, press **P** in the window on your PC and type the code you see | |
+**iPhone**
+
+1. Open the page in **Safari**.
+2. Tap **Share**. If you don't see it, tap the three dots first.
+3. Scroll down and tap **Add to Home Screen**.
+4. Tap **Add**.
+5. Open Claudia from your Home Screen. If it asks for a code, press **P** in the window on your PC and type the code you see.
+
+**Android**
+
+1. Open the page in **Chrome**.
+2. Tap **Install** at the top of the list.
+3. Confirm with **Install**. If you see steps instead, follow them.
+4. Open Claudia from your Home Screen.
+
+**No Install at the top?** Tap the **person button** at the top right, then **Install the app**.
 
 ### 5. Turn on notifications
 

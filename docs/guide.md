@@ -2,7 +2,22 @@
 
 [Back to the start page](../README.md)
 
-**On this page:** [Find a chat](#find-a-chat) · [Talk to Claude](#talk-to-claude) · [Allow or refuse](#allow-or-refuse) · [Answer questions](#answer-questions) · [Photos and files](#photos-and-files) · [Look inside a project](#look-inside-a-project) · [Keep things tidy](#keep-things-tidy) · [Settings](#settings)
+**On this page:** [Get the app on your phone](#get-the-app-on-your-phone) · [Find a chat](#find-a-chat) · [Talk to Claude](#talk-to-claude) · [Allow or refuse](#allow-or-refuse) · [Answer questions](#answer-questions) · [Photos and files](#photos-and-files) · [Look inside a project](#look-inside-a-project) · [Keep things tidy](#keep-things-tidy) · [Switch accounts](#switch-accounts) · [Settings](#settings)
+
+## Get the app on your phone
+
+Claudia isn't in the App Store or on Google Play. You add it from your phone's browser, once the phone is [connected to your PC](../README.md#3-connect-your-phone).
+
+| | iPhone, in **Safari** | Android, in **Chrome** |
+|---|---|---|
+| 1 | Tap **Share**. If you don't see it, tap the three dots first | Tap **Install** at the top of the list |
+| 2 | Scroll down and tap **Add to Home Screen** | Confirm with **Install** |
+| 3 | Tap **Add** | Open Claudia from your Home Screen |
+| 4 | Open Claudia from your Home Screen. If it asks for a code, press **P** in the window on your PC | |
+
+**Closed the Install card?** Tap the **person button** at the top right, then **Install the app**.
+
+**Still no way to install it?** The page is probably open inside another app, such as a QR scanner. Open it in Safari or Chrome instead.
 
 ## Find a chat
 
@@ -16,6 +31,8 @@ Every project is a folder with its chats inside. Tap a chat to open it.
 **Start a new chat:** tap **+** beside a project, or the round **+** button at the bottom.
 
 ## Talk to Claude
+
+> **You need to be signed in to Claude Code in the terminal on your PC.** Being signed in to the Claude app isn't enough. To sign in, open a terminal, type `claude` and follow the steps.
 
 Type in the box at the bottom and tap the arrow.
 
@@ -79,12 +96,41 @@ Up to four terminals can be open. They keep running when you leave them, until y
 
 **Press and hold** a chat or a project to pin it, rename it or change the order. New names show on your PC too. Pins and order stay on this phone.
 
+## Switch accounts
+
+Do you have more than one Claude account, such as one for work and one of your own? Then you can change between them from your phone. With only one, you don't need this.
+
+**Once, on your PC:** save your logins.
+
+1. Download `ClaudeAccountSwitcher.exe` from [Claude Account Switcher](https://github.com/Aethervox11945/claude-account-switcher/releases) and open it. Windows may show a warning, because the file isn't signed. If you got it from this page, choose **More info**, then **Run anyway**.
+2. Choose **Add account** for the **CLI**, which is Claude Code in the terminal, and sign in with the other account. The login you had is saved first.
+3. Do the same for any further account.
+
+**Then, on your phone:**
+
+1. Tap the **person button** at the top right.
+2. Under **Claude accounts**, tap **Switch** beside the account you want. **In use** shows the current one.
+
+**Good to know**
+
+- It changes the account for Claude Code everywhere on the PC. The Claude app keeps its own.
+- An account in several organizations has a login for each. They are listed apart, with the organization's name.
+- Your chats stay. If you go on with one, it uses the new account.
+- You can't switch while a message from your phone is still running.
+
+| You see | Do this |
+|---|---|
+| **No saved logins** | Save them on your PC first, as above. |
+| **Expired. Sign in again on your PC.** | Add that account again in Claude Account Switcher. |
+| **Saved for the Claude app only** | Add the account for the CLI too. |
+
 ## Settings
 
 Tap the **person button** at the top right.
 
-- **Claude accounts:** switch between logins that [Claude Account Switcher](https://github.com/Aethervox11945/claude-account-switcher) saved. This changes the account for Claude Code everywhere on the PC, but not for the Claude app. With only one account, you don't need this.
+- **Claude accounts:** see [Switch accounts](#switch-accounts).
 - **Plan and limits:** how much you've used and when it resets.
 - **Appearance:** Light, Dark, Aethervox Plum, OLED or Auto, plus font and text size.
 - **Notifications** and **vibration**.
+- **Home screen:** install the app. You only see this until it's installed.
 - **Paired devices:** add one, or remove one.
