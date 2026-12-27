@@ -25,6 +25,8 @@ export function applyLook({ theme, font, size } = readLook()) {
   if (theme === 'system') delete dataset.theme
   else dataset.theme = theme
   Object.assign(dataset, { font, size })
-  // The bar at the top follows, whatever the phone itself is set to.
+  // While the first screen shows, the bar at the top keeps its color (index.html).
+  if (document.documentElement.classList.contains('starting')) return
+  // Then it follows, whatever the phone itself is set to.
   document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((meta, i) => (meta.content = COLORS[theme === 'system' ? (i === 0 ? 'light' : 'dark') : theme]))
 }

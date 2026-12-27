@@ -11,8 +11,10 @@ export function endSplash() {
   if (!splash) return
   const leave = () => {
     splash.classList.add('leaving')
-    // The bar at the top is the last it uncovers, and most of the way is quick.
-    setTimeout(applyLook, isCalm() ? 0 : AWAY / 2)
+    document.documentElement.classList.remove('starting')
+    // The bar at the top changes as the lower edge arrives there (97% of the way).
+    // Any sooner, and it is a pale line above the first screen.
+    setTimeout(applyLook, isCalm() ? 0 : AWAY * .78)
     setTimeout(() => splash.remove(), isCalm() ? 0 : AWAY)
   }
   // Nobody who tapped a notification wants to wait for it.

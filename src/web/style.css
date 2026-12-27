@@ -558,9 +558,9 @@ a.about:active { background: var(--soft); }
    and a change of color is what gives the hand-over away. The logo never leaves its
    place, only its spark turns. Then all of it slides up and away. */
 @keyframes spin { to { transform: rotate(1turn); } }
-html:has(#splash:not(.leaving)), #splash { background: #d06c48; }
-/* Past the lower edge, for phones that show the page behind their swipe bar. */
-#splash::before { content: ''; position: absolute; inset: 0 0 -120px; background: inherit; }
+html.starting, #splash { background: #d06c48; }
+/* Past both edges, for phones that show the page behind their bars or move it while it opens. */
+#splash::before { content: ''; position: absolute; inset: -120px 0; background: inherit; }
 #splash { position: fixed; inset: 0; z-index: 9; color: #fdf6ec; text-align: center; will-change: transform; }
 /* Where the page reaches the lower edge, only the bar at the top moves its middle. */
 #splash > * { --up: min(env(safe-area-inset-bottom, 0px) * 99, var(--bars, 0px) / 2); position: absolute; margin: 0; }
