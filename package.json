@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "See and continue this PC's Claude Code chats from a phone.",
+  "description": "See and continue your PC's Claude Code chats from your phone.",
+  "author": "Aethervox (https://github.com/Aethervox11945)",
+  "license": "MIT",
+  "repository": "github:Aethervox11945/claudia",
   "engines": {
     "node": ">=20"
   },

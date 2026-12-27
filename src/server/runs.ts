@@ -452,7 +452,7 @@ export class Runs implements PhoneRuns {
     if ((!path && !isFresh) || !known) throw new RunRefusal('This chat is no longer on the PC.')
     if ((await this.sessionsOnPc(chat)).length > 0) throw new RunRefusal('This chat is open on your PC. Take it over to go on from here.')
     if (!known.path || !existsSync(known.path)) throw new RunRefusal(`The folder ${known.path || 'of this chat'} is no longer on the PC.`)
-    if (!this.hasLogin()) throw new RunRefusal("Claude Code isn't signed in on your PC. In Claude Account Switcher, choose Add account for the CLI.")
+    if (!this.hasLogin()) throw new RunRefusal("Claude Code isn't signed in on your PC. Open a terminal there, type claude and sign in.")
 
     return { cwd: known.path, path }
   }

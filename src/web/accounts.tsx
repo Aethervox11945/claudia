@@ -106,7 +106,7 @@ export function Accounts({ isRunning, isOnline, onUnpaired }: { isRunning: boole
           <h2>Claude accounts</h2>
           <p class="sub">Messages from your phone use this account, and so does Claude Code in a terminal on your PC. The Claude app keeps its own.</p>
           {!accounts && !error && <Loading what="Loading accounts" />}
-          {accounts?.length === 0 && <p>No saved logins yet. On your PC, open Claude Account Switcher and choose Add account.</p>}
+          {accounts?.length === 0 && <p>No saved logins. You only need them to switch between accounts: add them in Claude Account Switcher on your PC.</p>}
           <ul class="group">
             {accounts?.map(a => (
               <li key={a.id}>
