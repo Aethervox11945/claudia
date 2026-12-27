@@ -5,8 +5,8 @@ import { copy, SelectSheet } from './copy'
 import { canFill, fill } from './composer'
 import { buzz } from './native'
 import { startIn } from './new'
-import { togglePin, usePins } from './pins'
-import { COPY, MenuRow, PEN, PIN, PLUS, Sheet } from './ui'
+import { pins, togglePin } from './pins'
+import { COPY, MenuRow, MOVE, PEN, PIN, PLUS, Sheet } from './ui'
 
 function Rename({ chat, onClose }: { chat: Chat; onClose: () => void }) {
   const [title, setTitle] = useState(chat.title)
@@ -41,9 +41,9 @@ function Rename({ chat, onClose }: { chat: Chat; onClose: () => void }) {
   )
 }
 
-export function ChatActions({ chat, onClose }: { chat: Chat; onClose: () => void }) {
+export function ChatActions({ chat, onArrange, onClose }: { chat: Chat; onArrange?: () => void; onClose: () => void }) {
   const [isNaming, setNaming] = useState(false)
-  const isPinned = usePins().includes(chat.id)
+  const isPinned = pins.use().includes(chat.id)
   if (isNaming) return <Rename chat={chat} onClose={onClose} />
 
   return (
@@ -51,6 +51,7 @@ export function ChatActions({ chat, onClose }: { chat: Chat; onClose: () => void
       <header><div><h2 id="actions-title" class="one-line">{chat.title}</h2><p class="sub">{chat.folder}</p></div></header>
       <div class="menu">
         <MenuRow d={PIN} label={isPinned ? 'Unpin' : 'Pin to the top'} onPick={() => { togglePin(chat.id); onClose() }} />
+        {onArrange && <MenuRow d={MOVE} label="Change the order" onPick={() => { onClose(); onArrange() }} />}
         <MenuRow d={PEN} label="Rename" onPick={() => setNaming(true)} />
         {chat.project && <MenuRow d={PLUS} label="New chat in this project" onPick={() => { onClose(); startIn(chat.project); location.hash = '#/new' }} />}
       </div>

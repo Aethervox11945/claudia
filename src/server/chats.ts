@@ -66,7 +66,11 @@ export type FreshChat = { path: string; title: string; at: number; name?: string
 const nameOfFolder = (path: string) => basename(path.replace(/[\\/]+$/, '')) || path
 
 // Claude Code makes worktrees for single tasks inside the project they are for.
-export const projectOf = (path: string) => /^(.+?)[\\/]\.claude[\\/]worktrees[\\/]/.exec(path)?.[1] ?? path
+// The Claude app gives every chat without a project an empty folder of its own.
+const SCRATCH = /[\\/]scratch-workspaces[\\/](?:[^\\/]+[\\/])*scratch-[^\\/]+(?:[\\/]|$)/
+export const projectOf = (path: string) => SCRATCH.test(path) ? '' : /^(.+?)[\\/]\.claude[\\/]worktrees[\\/]/.exec(path)?.[1] ?? path
+
+const folderOf = (path: string) => nameOfFolder(projectOf(path)) || 'No project'
 
 function isFolder(path: string) {
   try {
@@ -177,14 +181,18 @@ export class ChatIndex {
       if (!info) continue
       const path = info.cwd ?? ''
       const phone = this.phone?.stateOf(id)
+      const app = this.started.inApp(id)
+      const state = phone ?? states.get(id) ?? 'closed'
       this.chats.set(id, {
         id,
-        title: (info.customTitle ?? info.summary).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled chat',
-        folder: nameOfFolder(projectOf(path)),
+        title: (info.customTitle ?? app?.title ?? info.summary).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled chat',
+        folder: folderOf(path),
         project: projectOf(path),
         path,
         at: Math.round(info.lastModified || mtime),
-        state: phone ?? states.get(id) ?? 'closed',
+        state,
+        // One in use again is shown, wherever it was put away.
+        ...(app?.isArchived && state === 'closed' ? { isArchived: true } : {}),
         isPhone: phone !== undefined,
         ...this.started.of(id),
       })
@@ -192,7 +200,7 @@ export class ChatIndex {
 
     for (const [id, { path, title, at }] of this.phone?.fresh ?? []) {
       if (this.chats.has(id)) this.phone!.fresh.delete(id)
-      else this.chats.set(id, { id, title, folder: nameOfFolder(projectOf(path)), project: projectOf(path), path, at, state: this.phone!.stateOf(id) ?? 'closed', isPhone: this.phone!.stateOf(id) !== undefined, ...this.started.of(id) })
+      else this.chats.set(id, { id, title, folder: folderOf(path), project: projectOf(path), path, at, state: this.phone!.stateOf(id) ?? 'closed', isPhone: this.phone!.stateOf(id) !== undefined, ...this.started.of(id) })
     }
 
     return [...this.chats.values()].sort((a, b) => b.at - a.at)

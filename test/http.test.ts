@@ -265,3 +265,33 @@ test('a phone paired under the old name stays paired, and gets the new cookie', 
   assert.equal((await ask('GET', '/api/devices', { cookie: `claudia=${key}` })).headers['set-cookie'], undefined)
   assert.equal((await ask('GET', '/api/devices', { cookie: 'claude_phone=wrong' })).status, 401)
 })
+
+test('a paired phone can bring in more, and its code ends when it is put away', async () => {
+  const cookie = (await paired()).split(';')[0]!
+  const post2 = (path: string, body: object, headers: Record<string, string> = { cookie, ...post() }) => ask('POST', path, headers, JSON.stringify(body))
+  // Nobody else can ask for one.
+  assert.equal((await post2('/api/pair/code', {}, post())).status, 401)
+  assert.equal((await post2('/api/pair/code', {}, { cookie, 'content-type': 'application/json' })).status, 403)
+  const heard: unknown[] = []
+  const was = auth.onChange
+  auth.onChange = news => void heard.push(news)
+  const made = async () => JSON.parse((await post2('/api/pair/code', {})).body)
+  const first = await made()
+  assert.equal(heard.length, 1)
+  assert.match(JSON.stringify(heard[0]), /showing/)
+  assert.ok(first.qr.length >= 21 && first.qr.every((row: string) => row.length === first.qr.length && /^[01]+$/.test(row)))
+  assert.equal((await pair(first.code)).status, 200)
+  assert.equal((await pair(first.code)).status, 403)
+  const second = await made()
+  // Putting an older one away leaves this one.
+  await post2('/api/pair/stop', { code: first.code })
+  assert.equal((await pair(second.code)).status, 200)
+  const third = await made()
+  await post2('/api/pair/stop', { code: third.code })
+  assert.equal((await pair(third.code)).status, 403)
+  auth.onChange = was
+  // All of them stay paired, each under a name of its own.
+  assert.equal((await ask('GET', '/api/devices', { cookie })).status, 200)
+  const names = auth.list().map(d => d.name)
+  assert.equal(new Set(names).size, names.length)
+})

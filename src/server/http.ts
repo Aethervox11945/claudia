@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { qrRows } from './window'
 import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
@@ -169,6 +170,20 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
     const device = known ?? auth.deviceOf(oldKey)
     if (!device) throw new Refusal(401, 'Not paired.')
     if (oldKey !== undefined) res.setHeader('Set-Cookie', [...(known ? [] : [toCookie(oldKey, origin)]), DROP_OLD])
+
+    // A phone can bring in another. It could do anything on this PC already, and
+    // the window here says so.
+    if (req.method === 'POST' && url.pathname === '/api/pair/code') {
+      const address = publicUrl?.() ?? origin
+      const code = auth.newCode(device.name)
+      json(req, res, 200, { code, endsAt: auth.codeEndsAt, url: address, qr: qrRows(`${address}/#pair=${code}`) })
+      return
+    }
+    if (req.method === 'POST' && url.pathname === '/api/pair/stop') {
+      auth.dropCode(String((await readBody(req)).code ?? ''))
+      json(req, res, 200, { ok: true })
+      return
+    }
 
     if (req.method === 'DELETE' && url.pathname === '/api/push') {
       auth.subscribe(device.id, undefined)

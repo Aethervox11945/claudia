@@ -1,12 +1,13 @@
 import type { ComponentChildren } from 'preact'
-import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { buzz, isCalm } from './native'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { buzz, EASE, isCalm } from './native'
 
 export const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>
 export const TICK = 'm4.5 10.5 3.5 3.5 7.5-8'
 export const PLUS = 'M10 4v12M4 10h12'
 export const CROSS = 'm5.5 5.5 9 9M14.5 5.5l-9 9'
 export const PIN = 'M7.5 3.5h5l-.6 4.8 2.6 2.7v1.2h-9V11l2.6-2.7-.6-4.8ZM10 12.2v4.6'
+export const MOVE = 'M6.5 16V4M3.5 7l3-3 3 3M13.5 4v12M10.5 13l3 3 3-3'
 export const PEN = 'M4 16l.8-3.2L13.3 4.3a1.4 1.4 0 0 1 2 0l.4.4a1.4 1.4 0 0 1 0 2L7.2 15.2 4 16Z'
 export const BRANCH = 'M5 3.5v7A3.5 3.5 0 0 0 8.5 14H15M12 10.75 15.25 14 12 17.25'
 export const COPY = 'M9 7h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2ZM4.5 13A1.5 1.5 0 0 1 3 11.5V5a2 2 0 0 1 2-2h6.5A1.5 1.5 0 0 1 13 4.5'
@@ -50,10 +51,14 @@ export function Fold({ isOpen, look = '', children }: { isOpen: boolean; look?: 
   const moved = useRef(false)
   if (isOpen !== wasOpen) moved.current = true
   if (isOpen && !isThere) setThere(true)
+  useEffect(() => {
+    if (isOpen) return
+    const timer = setTimeout(() => setThere(false), 320)
+    return () => clearTimeout(timer)
+  }, [isOpen])
   if (!isOpen && !isThere) return null
   return (
-    <div class={`folded ${isOpen ? (moved.current ? 'opening' : '') : 'closing'}`} inert={!isOpen}
-      onAnimationEnd={e => { if (e.target === e.currentTarget && !isOpen) setThere(false) }}>
+    <div class={`folded ${isOpen ? (moved.current ? 'opening' : '') : 'closing'}`} inert={!isOpen}>
       <div class={look}>{children()}</div>
     </div>
   )
@@ -77,8 +82,8 @@ function slideOut(sheet: HTMLDialogElement) {
   ;(sheet.parentElement?.closest('dialog[open]') ?? document.body).append(shade, picture)
   const body = picture.querySelector('.sheet-body')
   if (body) body.scrollTop = sheet.querySelector('.sheet-body')!.scrollTop
-  shade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: 'forwards' })
-  const leaving = picture.animate([{ transform: from }, { transform: 'translateY(100%)' }], { duration: 220, easing: 'cubic-bezier(.4, 0, .9, .6)', fill: 'forwards' })
+  shade.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' })
+  const leaving = picture.animate([{ transform: from }, { transform: 'translateY(100%)' }], { duration: 340, easing: EASE, fill: 'forwards' })
   leaving.onfinish = leaving.oncancel = () => {
     picture.remove()
     shade.remove()
@@ -90,6 +95,7 @@ export function Sheet({ titleId, look = '', isStuck = false, onClose, children }
   const dialog = useRef<HTMLDialogElement>(null)
   const drag = useRef<{ y: number; at: number; by: number; speed: number } | undefined>(undefined)
   const isBeside = useRef(false)
+  const isTouched = useRef(false)
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
@@ -105,7 +111,7 @@ export function Sheet({ titleId, look = '', isStuck = false, onClose, children }
       return onClose()
     }
     el.style.transform = ''
-    if (by > 0 && !isCalm()) el.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .2, 1)' })
+    if (by > 0 && !isCalm()) el.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: 340, easing: EASE })
   }
 
   return (
@@ -113,6 +119,9 @@ export function Sheet({ titleId, look = '', isStuck = false, onClose, children }
       onCancel={e => { if (e.target !== dialog.current) return; e.preventDefault(); if (!isStuck) onClose() }}
       // Browsers let a second Back through.
       onClose={e => { const el = dialog.current; if (e.target !== el || !el?.isConnected) return; if (isStuck) el.showModal(); else onClose() }}
+      // Letting go of the press that opened this must not choose what is now under the finger.
+      onPointerDownCapture={() => void (isTouched.current = true)}
+      onClickCapture={e => { if (e.detail > 0 && !isTouched.current) { e.preventDefault(); e.stopPropagation() } }}
       onPointerDown={e => {
         const target = e.target as Element
         isBeside.current = target === dialog.current && e.clientY < dialog.current.getBoundingClientRect().top

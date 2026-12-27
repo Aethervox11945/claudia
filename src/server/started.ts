@@ -3,13 +3,13 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
 // Which chat was started from which. The Claude app keeps this in records of
-// its own, which are only read here; for chats started from a phone run it is
+// its own, with its titles and what is archived. They are only read here; for chats started from a phone run it is
 // kept in `file`.
 
 const AGAIN = 5000
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,80}$/.test(value)
 
-type AppSession = { id: string; chat: string; from?: string }
+type AppSession = { id: string; chat: string; from?: string; title?: string; isArchived: boolean }
 
 // Where the Claude app for Windows keeps its sessions, depending on how it was installed.
 export async function appFolders(): Promise<string[]> {
@@ -33,6 +33,8 @@ export class Started {
   private readonly own = new Map<string, string>()
   private read = new Map<string, { mtime: number; session?: AppSession }>()
   private app = new Map<string, { parent: string; appId: string }>()
+  // How the app lists a chat.
+  private listed = new Map<string, { title?: string; isArchived: boolean }>()
   private lookedAt = 0
 
   // Without `folders`, the Claude app is left alone.
@@ -47,6 +49,10 @@ export class Started {
   of(chat: string): { parent: string; appId?: string } | undefined {
     const parent = this.own.get(chat)
     return parent === undefined ? this.app.get(chat) : { parent }
+  }
+
+  inApp(chat: string) {
+    return this.listed.get(chat)
   }
 
   add(chat: string, parent: string) {
@@ -74,7 +80,11 @@ export class Started {
     const sessions = [...read.values()].map(r => r.session).filter(s => s !== undefined)
     const chatOf = new Map(sessions.map(s => [s.id, s.chat]))
     this.app = new Map()
-    for (const { id, chat, from } of sessions) {
+    this.listed = new Map()
+    for (const { id, chat, from, title, isArchived } of sessions) {
+      // Listed twice, it is only gone when both are.
+      const twin = this.listed.get(chat)
+      this.listed.set(chat, { title: title ?? twin?.title, isArchived: isArchived && twin?.isArchived !== false })
       const parent = from === undefined ? undefined : chatOf.get(from)
       if (parent !== undefined && parent !== chat) this.app.set(chat, { parent, appId: id })
     }
@@ -90,9 +100,9 @@ export class Started {
         const old = this.read.get(path)
         if (old?.mtime === mtime) return void read.set(path, old)
         // Nothing else in there is kept.
-        const { sessionId, cliSessionId, spawnedFrom } = JSON.parse(await readFile(path, 'utf8'))
-        const from = spawnedFrom?.sessionId
-        read.set(path, { mtime, session: isId(sessionId) && isId(cliSessionId) ? { id: sessionId, chat: cliSessionId, from: isId(from) ? from : undefined } : undefined })
+        const { sessionId, cliSessionId, spawnedFrom, forkedFromSessionId, title, isArchived } = JSON.parse(await readFile(path, 'utf8'))
+        const from = spawnedFrom?.sessionId ?? forkedFromSessionId
+        read.set(path, { mtime, session: isId(sessionId) && isId(cliSessionId) ? { id: sessionId, chat: cliSessionId, from: isId(from) ? from : undefined, title: typeof title === 'string' && title.trim() ? title : undefined, isArchived: isArchived === true } : undefined })
       } catch {
         // Mid-write: as before, until it can be read.
         const old = this.read.get(path)

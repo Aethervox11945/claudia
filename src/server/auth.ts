@@ -18,7 +18,7 @@ const same = (a: Buffer, b: Buffer) => a.length === b.length && timingSafeEqual(
 
 export class Auth {
   // Hears of every change to the code or the devices.
-  onChange: (news?: { paired: string }) => void = () => undefined
+  onChange: (news?: { paired?: string; showing?: string }) => void = () => undefined
   private devices: Device[] = []
   private code: { hash: Buffer; expiresAt: number; wrong: number } | undefined
 
@@ -40,10 +40,11 @@ export class Auth {
     renameSync(temporary, this.file)
   }
 
-  // Replaces any earlier code.
-  newCode(): string {
+  // Replaces any earlier code. With `by`, a paired device asked for it.
+  newCode(by?: string): string {
     const code = Array.from({ length: 10 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('')
     this.code = { hash: sha256(code), expiresAt: this.now() + CODE_LIFE, wrong: 0 }
+    if (by !== undefined) this.onChange({ showing: by })
 
     return code
   }
@@ -53,7 +54,9 @@ export class Auth {
     return this.code && this.now() < this.code.expiresAt ? this.code.expiresAt : undefined
   }
 
-  dropCode() {
+  // With `only`, just when it is still that one.
+  dropCode(only?: string) {
+    if (only !== undefined && !(this.code && same(sha256(only), this.code.hash))) return
     this.code = undefined
     this.onChange()
   }
@@ -71,11 +74,21 @@ export class Auth {
     }
     this.code = undefined
     const key = randomBytes(32).toString('base64url')
-    this.devices.push({ id: randomUUID(), name: name.slice(0, 60) || 'Phone', hash: sha256(key).toString('hex'), addedAt: this.now() })
+    this.devices.push({ id: randomUUID(), name: this.nameFor(name.slice(0, 60) || 'Phone'), hash: sha256(key).toString('hex'), addedAt: this.now() })
     this.save()
     this.onChange({ paired: this.devices.at(-1)!.name })
 
     return key
+  }
+
+  // Two of the same kind can be told apart.
+  private nameFor(name: string) {
+    const isTaken = (n: string) => this.devices.some(d => d.name === n)
+    if (!isTaken(name)) return name
+    let n = 2
+    while (isTaken(`${name} (${n})`)) n++
+
+    return `${name} (${n})`
   }
 
   deviceOf(key: string | undefined): Device | undefined {

@@ -72,6 +72,15 @@ export function buzz(feel: Feel = 'tap') {
   else if (hasSwitch()) tick()
 }
 
+// One way of moving for everything, the same as in style.css.
+export const EASE = 'cubic-bezier(.32, .72, 0, 1)'
+
+// What arrives while a screen slides in waits for it: drawing a long chat then
+// would make the slide stutter.
+let still: Promise<unknown> = Promise.resolve()
+export const holdStill = () => void (still = new Promise(done => setTimeout(done, 300)))
+export const settled = () => still
+
 export const isCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // The first that fits. Copying and switches answer for themselves.

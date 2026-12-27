@@ -91,7 +91,9 @@ auth.onChange = change => {
   if (change) {
     code = undefined
     isExpired = false
-    news = `${harmless(change.paired)} is paired. You can use Claude on it now.`
+    if (change.paired !== undefined) news = `${harmless(change.paired)} is paired. You can use Claude on it now.`
+    // The code shown here, if any, no longer counts.
+    if (change.showing !== undefined) news = `${harmless(change.showing)} is showing a code to pair another device.`
   }
   show()
 }

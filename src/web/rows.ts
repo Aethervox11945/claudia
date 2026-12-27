@@ -129,10 +129,43 @@ export function familyOf(id: string, chats: Map<string, Chat>): Chat[] {
   const chat = chats.get(id)
   if (!chat) return []
   const first = firstOf(chat, chats)
-  const rest = [...chats.values()].filter(c => c.id !== first.id && c.parent !== undefined && firstOf(c, chats).id === first.id)
+  const rest = [...chats.values()].filter(c => c.id !== first.id && c.parent !== undefined && (!c.isArchived || c.id === id) && firstOf(c, chats).id === first.id)
 
   return [first, ...rest.sort((a, b) => (a.id < b.id ? -1 : 1))]
 }
+
+// The same as a tree, one after the other: the last used first.
+export function treeOf([first, ...others]: Chat[]): { chat: Chat; depth: number }[] {
+  if (!first) return []
+  const out = [{ chat: first, depth: 0 }]
+  const left = new Set(others.sort((a, b) => b.at - a.at))
+  const under = (parent: string, depth: number) => {
+    for (const chat of [...left]) {
+      if (chat.parent !== parent || !left.delete(chat)) continue
+      out.push({ chat, depth })
+      under(chat.id, depth + 1)
+    }
+  }
+  under(first.id, 1)
+
+  return [...out, ...[...left].map(chat => ({ chat, depth: 1 }))]
+}
+
+export type Order = { at: number; ids: string[] }
+
+// A list in the order someone gave it. What has come or moved since is on top,
+// and what was further down than anyone arranged stays below.
+export function inOrder<T>(all: T[], order: Order | undefined, idOf: (one: T) => string, atOf: (one: T) => number): T[] {
+  if (!order) return all
+  const place = new Map(order.ids.map((id, i) => [id, i]))
+  const known = all.filter(one => place.has(idOf(one))).sort((a, b) => place.get(idOf(a))! - place.get(idOf(b))!)
+  const others = all.filter(one => !place.has(idOf(one)))
+
+  return [...others.filter(one => atOf(one) > order.at), ...known, ...others.filter(one => atOf(one) <= order.at)]
+}
+
+export const lastOf = ({ chat, nested }: Family) => Math.max(chat.at, ...nested.map(c => c.at))
+export const needsAnswer = ({ chat, nested }: Family) => [chat, ...nested].some(c => c.state === 'waiting')
 
 // Chats in their projects: what needs an answer first, then the latest.
 export function toProjects(chats: Chat[]): Project[] {
@@ -159,11 +192,12 @@ export function toProjects(chats: Chat[]): Project[] {
       if (!families.has(first.id)) families.set(first.id, { chat: first, nested: [] })
       if (chat !== first) families.get(first.id)!.nested.push(chat)
     }
-    return { key, name: latest.folder || 'No folder', path: latest.project, at, state: all[0]!.state, chats: all, families: [...families.values()] }
+    for (const { nested } of families.values()) nested.sort((a, b) => b.at - a.at)
+    return { key, name: latest.folder || 'No project', path: latest.project, at, state: all[0]!.state, chats: all, families: [...families.values()] }
   })
   const names = new Map<string, number>()
   for (const { name } of projects) names.set(name.toLowerCase(), (names.get(name.toLowerCase()) ?? 0) + 1)
-  for (const p of projects) if (names.get(p.name.toLowerCase())! > 1) p.hint = `in ${p.path.split(/[\\/]/).filter(Boolean).at(-2) ?? p.path}`
+  for (const p of projects) if (p.path && names.get(p.name.toLowerCase())! > 1) p.hint = `in ${p.path.split(/[\\/]/).filter(Boolean).at(-2) ?? p.path}`
 
   return projects.sort((a, b) => Number(b.state === 'waiting') - Number(a.state === 'waiting') || b.at - a.at)
 }

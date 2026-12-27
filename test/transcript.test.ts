@@ -8,7 +8,7 @@ import { projectOf } from '../src/server/chats'
 import { cleanPrompt, parseLine } from '../src/server/parse'
 import { Follower, readImage, readLine, readPage } from '../src/server/transcript'
 import type { Chat, Item } from '../src/shared/types'
-import { familyOf, openQuestion, readAnswer, toProjects, toRows } from '../src/web/rows'
+import { familyOf, inOrder, openQuestion, readAnswer, toProjects, toRows, treeOf } from '../src/web/rows'
 import { bookkeeping, calls, picture, prompt, queued, returns, says, toText, withImages } from './lines'
 
 const dir = mkdtempSync(join(tmpdir(), 'phone-t-'))
@@ -214,7 +214,8 @@ test('answers are matched to their options', () => {
 test('a worktree belongs to its project', () => {
   assert.equal(projectOf('C:\\code\\shop\\.claude\\worktrees\\brave-otter'), 'C:\\code\\shop')
   assert.equal(projectOf('/home/x/shop/.claude/worktrees/a/src'), '/home/x/shop')
-  for (const path of ['C:\\code\\shop', 'C:\\code\\worktrees\\a', '']) assert.equal(projectOf(path), path)
+  assert.equal(projectOf('C:\\x\\AppData\\Roaming\\Claude\\scratch-workspaces\\a1\\b2\\scratch-2026-10-12-ef7ed8'), '')
+  for (const path of ['C:\\code\\shop', 'C:\\code\\worktrees\\a', 'C:\\code\\scratch-pad', '']) assert.equal(projectOf(path), path)
 })
 
 test('chats are sorted into projects', () => {
@@ -239,8 +240,22 @@ test('sessions are listed under the chat they were started from', () => {
   assert.equal(others.length, 0)
   assert.equal(shop!.name, 'shop')
   // What needs an answer brings up its whole family.
-  assert.deepEqual(shop!.families.map(f => [f.chat.id, f.nested.map(c => c.id)]), [['b', ['c', 'd']], ['a', []], ['g', []], ['f', []], ['e', []]])
+  assert.deepEqual(shop!.families.map(f => [f.chat.id, f.nested.map(c => c.id)]), [['b', ['d', 'c']], ['a', []], ['g', []], ['f', []], ['e', []]])
   const byId = new Map(all.map(c => [c.id, c]))
   for (const id of ['b', 'c', 'd']) assert.deepEqual(familyOf(id, byId).map(c => c.id), ['b', 'c', 'd'])
   assert.deepEqual(familyOf('a', byId).map(c => c.id), ['a'])
+})
+
+test('the session switcher is a tree, the last used first', () => {
+  const chat = (id: string, at: number, parent?: string): Chat => ({ id, title: id, folder: '', project: '', path: '', at, state: 'closed', isPhone: false, ...(parent ? { parent } : {}) })
+  const tree = treeOf([chat('main', 1), chat('a', 2, 'main'), chat('b', 9, 'main'), chat('a1', 5, 'a'), chat('lost', 3, 'gone')])
+  assert.deepEqual(tree.map(t => [t.chat.id, t.depth]), [['main', 0], ['b', 1], ['a', 1], ['a1', 2], ['lost', 1]])
+  assert.deepEqual(treeOf([]), [])
+})
+
+test('an order made by hand holds, and what is new comes on top', () => {
+  const all = [{ id: 'new', at: 20 }, { id: 'a', at: 9 }, { id: 'b', at: 8 }, { id: 'c', at: 7 }, { id: 'old', at: 1 }]
+  const sorted = (ids: string[] | undefined) => inOrder(all, ids && { at: 10, ids }, x => x.id, x => x.at).map(x => x.id)
+  assert.deepEqual(sorted(undefined), ['new', 'a', 'b', 'c', 'old'])
+  assert.deepEqual(sorted(['c', 'gone', 'a', 'b']), ['new', 'c', 'a', 'b', 'old'])
 })

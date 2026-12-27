@@ -8,7 +8,7 @@ import type { ChatHooks } from './chat'
 import { List } from './list'
 import { watchInstall } from './install'
 import { applyLook } from './look'
-import { buzz, feelNative, isCalm } from './native'
+import { buzz, feelNative, holdStill, isCalm } from './native'
 import { NewChat } from './new'
 import { clearNotifications, keepPush } from './notifications'
 import { familyOf } from './rows'
@@ -19,7 +19,13 @@ const screenInUrl = () => SCREENS.find(s => location.hash === `#/${s}`) ?? chatI
 
 const chatInUrl = () => /^#\/chat\/([\w-]+)$/.exec(location.hash)?.[1]
 
-const deviceName = () => (/iPhone|iPad|Android/.exec(navigator.userAgent)?.[0] ?? 'Browser on this PC')
+// Chrome tells the model only when asked. It keeps several phones apart.
+async function deviceName() {
+  const { userAgentData } = navigator as { userAgentData?: { getHighEntropyValues(names: string[]): Promise<{ model?: string }> } }
+  const model = await userAgentData?.getHighEntropyValues(['model']).then(v => v.model, () => undefined)
+
+  return model || (/iPhone|iPad|Android/.exec(navigator.userAgent)?.[0] ?? 'Browser on a computer')
+}
 
 // The code in the QR link, taken out of the address right away.
 function takeCode() {
@@ -39,7 +45,7 @@ function Pair({ code: scanned, onPaired }: { code: string | undefined; onPaired:
     setBusy(true)
     setError('')
     try {
-      await pair(value, deviceName())
+      await pair(value, await deviceName())
       buzz('done')
       onPaired()
     } catch (e) {
@@ -67,7 +73,7 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
   const [chats, setChats] = useState<Map<string, Chat>>()
   const [isOnline, setOnline] = useState(true)
   // The screen over the list, and the one that is sliding away.
-  const [{ open, leaving, how }, setView] = useState<{ open?: string; leaving?: string; how: 'slide' | 'fade' | 'still' }>(() => ({ open: screenInUrl(), how: 'still' }))
+  const [{ open, leaving, how }, setView] = useState<{ open?: string; leaving?: string; how: 'slide' | 'still' }>(() => ({ open: screenInUrl(), how: 'still' }))
   const isMoved = useRef(false)
   const hooks = useRef<ChatHooks>({}).current
   const [connection] = useState(() => new Connection({
@@ -93,7 +99,12 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
       // A swipe back that the phone has animated already needs nothing more.
       const isStill = isMoved.current || isCalm()
       isMoved.current = false
-      setView(old => ({ open: id, leaving: id || isStill ? undefined : old.open, how: isStill ? 'still' : id && old.open ? 'fade' : 'slide' }))
+      setView(old => {
+        // From one chat to another, nothing slides.
+        const how = isStill || (id && old.open) ? 'still' : 'slide'
+        if (id && how === 'slide') holdStill()
+        return { open: id, leaving: id || isStill ? undefined : old.open, how }
+      })
     }
     const onPop = (e: PopStateEvent) => void (isMoved.current = (e as { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true)
     addEventListener('popstate', onPop)
@@ -117,7 +128,7 @@ function Main({ onUnpaired }: { onUnpaired: () => void }) {
   }, [])
   useEffect(() => {
     if (!leaving) return
-    const timer = setTimeout(() => setView(v => ({ ...v, leaving: undefined })), 280)
+    const timer = setTimeout(() => setView(v => ({ ...v, leaving: undefined })), 400)
     return () => clearTimeout(timer)
   }, [leaving])
   // What is on screen needs no notification any more.

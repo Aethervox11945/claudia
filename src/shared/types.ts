@@ -14,6 +14,8 @@ export type Chat = {
   state: ChatState
   // A message from the phone is running, rather than a session on the PC.
   isPhone: boolean
+  // Put away in the Claude app.
+  isArchived?: boolean
   // The chat Claude started this one from, and what the Claude app calls this one.
   parent?: string
   appId?: string

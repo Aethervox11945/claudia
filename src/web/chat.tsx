@@ -1,3 +1,4 @@
+import { Family } from './family'
 import { memo } from 'preact/compat'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Append, Chat, Cut, Delta, DiffLine, Item, RunView, Sent } from '../shared/types'
@@ -210,27 +211,6 @@ function SessionRow({ chat, call, family }: { chat: string; call: Call; family: 
       <span class="choice-text">{it.title}<span class="sub">{it.state === 'waiting' ? <span class="needs">Needs your answer</span> : it.state === 'working' ? 'Working in its own session' : 'Session started from here'}</span></span>
       <Icon d="m7.5 4 6 6-6 6" />
     </a>
-  )
-}
-
-// The chat this one came from and those beside it, one tap away.
-function Family({ id, family }: { id: string; family: Chat[] }) {
-  const strip = useRef<HTMLElement>(null)
-  useLayoutEffect(() => {
-    const el = strip.current!
-    const it = el.querySelector<HTMLElement>('[aria-current]')
-    if (it) el.scrollLeft = it.offsetLeft - (el.clientWidth - it.offsetWidth) / 2
-  }, [id, family.length])
-  return (
-    <nav class="family" ref={strip} aria-label="Sessions that belong together">
-      {family.map((c, i) => (
-        <a key={c.id} href={`#/chat/${c.id}`} aria-current={c.id === id ? 'page' : undefined}
-          // In place of this one, so that Back leads to the list.
-          onClick={e => { e.preventDefault(); if (c.id !== id) location.replace(`#/chat/${c.id}`) }}>
-          <span>{c.state === 'working' && <span class="pulse" role="img" aria-label="Working" />}{c.state === 'waiting' && <i role="img" aria-label="Needs your answer" />}{i > 0 && c.state === 'closed' && <Icon d={BRANCH} />}<b>{c.title}</b></span>
-        </a>
-      ))}
-    </nav>
   )
 }
 

@@ -1,6 +1,6 @@
 import type { Approval, Account, Append, Chat, Choice, Delta, Device, Folder, Item, Model, Outgoing, Page, Plan, RunChange, Settings, Tokens } from '../shared/types'
 
-import { buzz } from './native'
+import { buzz, settled } from './native'
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string) {
@@ -10,6 +10,8 @@ export class ApiError extends Error {
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const answer = await fetch(path, { ...init, signal: AbortSignal.timeout(30_000) })
+  // Before it is even unpacked, which takes a moment for a long chat.
+  if (!init) await settled()
   const body = await answer.json().catch(() => ({}))
   if (!answer.ok) throw new ApiError(answer.status, body.error ?? 'Something went wrong.')
 
@@ -28,6 +30,11 @@ export const checkPaired = () => call<unknown>('/api/devices')
 export const loadDevices = () => call<{ devices: Device[] }>('/api/devices').then(d => d.devices)
 
 export const removeDevice = (id: string) => call<unknown>(`/api/devices/${id}`, { method: 'DELETE', headers: { 'x-claudia': '1' } })
+
+export type PairCode = { code: string; endsAt: number; url: string; qr: string[] }
+export const newPairCode = () =>
+  call<PairCode>('/api/pair/code', { method: 'POST', headers: { 'content-type': 'application/json', 'x-claudia': '1' }, body: '{}' })
+export const dropPairCode = (code: string) => call<unknown>('/api/pair/stop', { method: 'POST', headers: { 'content-type': 'application/json', 'x-claudia': '1' }, body: JSON.stringify({ code }) })
 
 export const loadPush = () => call<{ key: string; isOn: boolean }>('/api/push')
 

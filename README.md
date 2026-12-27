@@ -3,9 +3,9 @@
 See and continue all your PC's Claude Code chats from your phone. The work always runs on your PC, and the phone needs no Claude login.
 
 - **Every chat, no setup:** all Claude Code chats on the PC are listed, whichever account started them. Watch them live, or start a new one in any project folder you've used before.
-- **Sorted by project:** each project is a folder with its chats inside. Tap **+** beside one to start a chat there. Worktrees Claude Code makes for a task are listed under their project.
-- **Pin and rename:** press and hold a chat, or tap **⋯** at its top. A new name shows on the PC too; pins are kept on this phone.
-- **Sessions Claude starts:** when Claude starts another session from a chat, it is listed under that chat, also when the Claude app started it. In a chat, the strip at the top switches between them with one tap. From the phone, Claude can start up to 5 at a time, and asks first unless you chose **Auto**.
+- **Sorted by project:** each project is a folder with its chats inside. Tap **+** beside one to start a chat there. Worktrees Claude Code makes for a task are listed under their project, and chats of the Claude app without a project under **No project**. What you archived in the Claude app is hidden, but the search finds it.
+- **Pin, reorder and rename:** press and hold a chat or a project. **Change the order** lets you drag them; new ones still appear on top, and so do chats that need your answer. A new name shows on the PC too; pins and order are kept on this phone.
+- **Sessions Claude starts:** when Claude starts another session from a chat, it is listed under that chat, also when the Claude app started it. The last used is first. In a chat, the line under its title says where it belongs; tap it to see them all and switch. From the phone, Claude can start up to 5 at a time, and asks first unless you chose **Auto**.
 - **You stay in charge:** Claude asks before it runs a command or edits a file. The exact command or change is on the screen, with **Allow once**, **Allow for this run** and **Don't allow**, and a line to tell Claude what to do instead. What your Claude Code settings already allow runs without asking.
 - **Fewer questions:** tap the shield in the message box. **Ask** asks before every edit and command, **Edits** lets Claude create, change and delete files in the project, and **Auto** lets it work while Claude Code checks each action for risks. The choice is for everything you send from your phone, until you change it.
 - **One writer at a time:** a chat that is open on the PC can be read. To write in it, tap **Continue here**, which closes it on the PC first.
@@ -37,18 +37,20 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 
 Keep the window open while you use your phone, and the PC awake. It says which phones are paired and which has the app open. Once your phone is paired there is nothing to scan any more: **P** shows a code for another phone, **H** hides it, **Q** quits.
 
+You can pair as many devices as you like. From one that is paired already, use **Pair another device** under **Settings**.
+
 To restart, for example after an update, run `restart.cmd`. It also works from a chat on your phone: ask Claude to run it. It first checks that the new version starts, waits until all running answers are finished, and then opens a new window on the PC. Your phone stays paired.
 
 ## Security
 
-Anyone with a paired phone can run commands on your PC, so keep it locked. If you lose it, remove it under **Paired devices** from another paired device. With no other device, quit Claudia, delete `devices.json` (see below) and pair again.
+Anyone with a paired phone can run commands on your PC, so keep it locked. If you lose it, remove it under **Paired devices** from another paired device, along with any device there you don't know: a paired phone can pair others. The window on the PC says when one does. With no other device, quit Claudia, delete `devices.json` (see below) and pair again.
 
 - The helper listens on this PC only. Tailscale brings your phone to it over HTTPS, and requests from the public internet are refused.
 - A pairing code works once, for 10 minutes, and stops after 5 wrong tries. Only a hash of each device's key is stored.
 - Login tokens are never sent to the phone or written to a log.
 - Notifications are encrypted for your phone. They show the chat's name and the start of Claude's answer or question, also on the lock screen, but never a command.
 
-Claudia keeps its own files in `claudia` inside your Claude folder, usually `C:\Users\<you>\.claude\claudia`: `devices.json` holds the paired devices, `push.json` the key for notifications, `uploads` the files you sent, `started.json` which session was started from which chat. To nest sessions of the Claude app, it reads which one started which from that app's own records, and nothing else from them.
+Claudia keeps its own files in `claudia` inside your Claude folder, usually `C:\Users\<you>\.claude\claudia`: `devices.json` holds the paired devices, `push.json` the key for notifications, `uploads` the files you sent, `started.json` which session was started from which chat. To nest sessions of the Claude app, it reads that app's own records: which one started which, their titles, and what is archived. It never changes them.
 
 ## Good to know
 

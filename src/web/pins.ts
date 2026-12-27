@@ -1,35 +1,20 @@
-import { useEffect, useState } from 'preact/hooks'
+import type { Order } from './rows'
+import { ids, saved } from './saved'
 
-// Chats kept at the top, on this phone.
-const SAVED = 'pins'
-const watchers = new Set<(pins: string[]) => void>()
+// Chats and projects kept at the top, and lists put in order by hand.
+export const pins = saved('pins', ids)
+export const projectPins = saved('project-pins', ids)
 
-function read(): string[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SAVED) ?? '')
-    return Array.isArray(saved) ? saved.filter(id => typeof id === 'string') : []
-  } catch {
-    return []
-  }
-}
+const isOrder = (o: unknown): o is Order => typeof o === 'object' && o !== null && typeof (o as Order).at === 'number' && Array.isArray((o as Order).ids)
+export const orders = saved('order', raw => new Map(Object.entries(raw && typeof raw === 'object' ? raw : {}).filter((e): e is [string, Order] => isOrder(e[1]))), all => Object.fromEntries(all))
 
-export function togglePin(id: string) {
-  const pins = read()
-  const next = pins.includes(id) ? pins.filter(p => p !== id) : [id, ...pins]
-  try {
-    localStorage.setItem(SAVED, JSON.stringify(next))
-  } catch {
-    // Full or blocked: it holds until the app closes.
-  }
-  for (const watcher of watchers) watcher(next)
-}
+const flip = (list: string[], id: string) => (list.includes(id) ? list.filter(p => p !== id) : [id, ...list])
+export const togglePin = (id: string) => pins.set(flip(pins.get(), id))
+export const toggleProjectPin = (key: string) => projectPins.set(flip(projectPins.get(), key))
 
-export function usePins() {
-  const [pins, setPins] = useState(read)
-  useEffect(() => {
-    watchers.add(setPins)
-    return () => void watchers.delete(setPins)
-  }, [])
-
-  return pins
+export function setOrder(list: string, order: string[] | undefined) {
+  const next = new Map(orders.get())
+  if (order) next.set(list, { at: Date.now(), ids: order })
+  else next.delete(list)
+  orders.set(next)
 }

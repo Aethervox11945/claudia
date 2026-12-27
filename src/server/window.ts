@@ -55,10 +55,24 @@ export function lastUsed(at: number | undefined, now: number) {
   return `last used ${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`
 }
 
-function qrOf(address: string): string[] {
+function make(address: string) {
   const qr = qrcode(0, 'M')
   qr.addData(address)
   qr.make()
+
+  return qr
+}
+
+// For a phone to draw: one text a row, 1 where it is dark.
+export function qrRows(address: string): string[] {
+  const qr = make(address)
+  const all = Array.from({ length: qr.getModuleCount() }, (_, i) => i)
+
+  return all.map(y => all.map(x => (qr.isDark(y, x) ? '1' : '0')).join(''))
+}
+
+function qrOf(address: string): string[] {
+  const qr = make(address)
 
   return qr.createASCII(1, 2).split('\n').filter(Boolean)
 }
