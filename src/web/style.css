@@ -1,7 +1,7 @@
 :root {
   --bg: #FAF9F5; --raised: #FFFFFF; --soft: #F0EEE6; --text: #1F1E1D; --muted: #67655D; --line: #E3E0D6;
   --accent: #AE4F2E; --on-accent: #FFFFFF; --bad: #A81E2B; --add: #DCEEDD; --del: #F8E0E0;
-  --c-word: #9A3E1F; --c-text: #3A6632; --c-number: #7D5200; --strip: #d06c48;
+  --c-word: #9A3E1F; --c-text: #3A6632; --c-number: #7D5200; --strip: #d06c48; --strip-in: text;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --serif: ui-serif, "Noto Serif", Georgia, serif;
@@ -18,26 +18,26 @@
   :root:not([data-theme=light]) {
     --bg: #262624; --raised: #30302E; --soft: #3D3C38; --text: #F5F4EF; --muted: #ABA99F; --line: #42413D;
     --accent: #E38F70; --on-accent: #2B140B; --bad: #FF9C9C; --add: #24402C; --del: #502A2A;
-    --c-word: #EDA58A; --c-text: #A9CB98; --c-number: #E4C07F; --strip: transparent;
+    --c-word: #EDA58A; --c-text: #A9CB98; --c-number: #E4C07F; --strip: var(--bg); --strip-in: border-box;
   }
 }
 /* Chosen in the settings. The same colors as above. */
 :root[data-theme=dark] {
   --bg: #262624; --raised: #30302E; --soft: #3D3C38; --text: #F5F4EF; --muted: #ABA99F; --line: #42413D;
   --accent: #E38F70; --on-accent: #2B140B; --bad: #FF9C9C; --add: #24402C; --del: #502A2A;
-  --c-word: #EDA58A; --c-text: #A9CB98; --c-number: #E4C07F; --strip: transparent;
+  --c-word: #EDA58A; --c-text: #A9CB98; --c-number: #E4C07F; --strip: var(--bg); --strip-in: border-box;
 }
 :root[data-theme=plum] {
   --bg: #201623; --raised: #2B1F2F; --soft: #3A2B3F; --text: #F7F0F6; --muted: #BBA9BE; --line: #433349;
   --accent: #E5A4CB; --on-accent: #34122A; --bad: #FF9C9C; --add: #24402C; --del: #57283A;
-  --c-word: #F0A9CF; --c-text: #A9CB98; --c-number: #E4C07F; --strip: transparent;
+  --c-word: #F0A9CF; --c-text: #A9CB98; --c-number: #E4C07F; --strip: var(--bg); --strip-in: border-box;
 }
 /* Black where nothing is, so an OLED screen has those dots off. The text is
    a little softer than white, which would glare and smear on black. */
 :root[data-theme=oled] {
   --bg: #000000; --raised: #141413; --soft: #242321; --text: #ECEAE4; --muted: #A5A298; --line: #2F2E2B;
   --accent: #E38F70; --on-accent: #2B140B; --bad: #FF9C9C; --add: #15331E; --del: #431E20;
-  --c-word: #EDA58A; --c-text: #A9CB98; --c-number: #E4C07F; --strip: transparent;
+  --c-word: #EDA58A; --c-text: #A9CB98; --c-number: #E4C07F; --strip: var(--bg); --strip-in: border-box;
 }
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark], :root[data-theme=plum], :root[data-theme=oled] { color-scheme: dark; }
@@ -49,8 +49,15 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overflow: hidden; overscroll-behavior: none; }
 body { margin: 0; color: var(--text); font: 400 var(--t3)/1.5 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; overscroll-behavior: none; }
-/* On iOS the page reaches behind the clock, which is always white there. Light needs
-   something darker behind it: the color of the first screen, which leaves it behind. */
+/* iOS colors the bar behind the clock like whatever is fixed to the top edge, not like
+   theme-color. A box as large as the screen never replaces a color it already has, so
+   the first screen's would stay for good. This one may: it is full width and over 10px
+   high, and it is put there anew for each color (theme.ts). Light keeps the first
+   screen's color up there; "text" lets iOS read it without a line of it on the page. */
+#edge { display: none; position: fixed; inset: 0 0 auto; height: calc(env(safe-area-inset-top, 0px) + 12px); z-index: 10; background-color: var(--strip); background-clip: var(--strip-in); pointer-events: none; }
+#edge.first { background-color: #d06c48; }
+html.ios #edge { display: block; }
+/* Added to the Home Screen while the page still reached behind the clock. */
 html.ios body::before { content: ''; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 8; background: var(--strip); pointer-events: none; }
 /* Scrolling only: no pinching the page and no zoom on a double tap. */
 .screen, .sheet, .pair { touch-action: pan-x pan-y; }

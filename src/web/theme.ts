@@ -29,4 +29,9 @@ export function applyLook({ theme, font, size } = readLook()) {
   if (document.documentElement.classList.contains('starting')) return
   // Then it follows, whatever the phone itself is set to.
   document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]').forEach((meta, i) => (meta.content = COLORS[theme === 'system' ? (i === 0 ? 'light' : 'dark') : theme]))
+  // iOS only looks again when something new is there, see #edge in style.css.
+  const edge = document.getElementById('edge')
+  const next = edge?.cloneNode() as HTMLElement | undefined
+  next?.classList.remove('first')
+  if (next) edge!.replaceWith(next)
 }

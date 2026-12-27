@@ -78,7 +78,6 @@ Claudia keeps its own files in `claudia` inside your Claude folder, usually `C:\
 | You see | Do this |
 |---|---|
 | Tailscale isn't installed, running or connected | Open Tailscale on the PC and sign in. Claudia connects by itself. |
-| On iPhone, the bar behind the clock has another color than the app | Remove Claudia from the Home Screen and add it again. iOS reads this only then, and may ask for a new code. |
 | Port 4517 is taken | Another program uses it, or a Claudia that was started from a command prompt: close that one. Or start it with `start.cmd --port 4600`. |
 | Claude Code isn't signed in | Add a CLI account in Claude Account Switcher. |
 | The phone can't reach the PC | Check that the PC is awake, and that Tailscale is on, on both. |
