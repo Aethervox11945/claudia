@@ -12,6 +12,12 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **Send now:** a message you send while Claude works waits its turn. **Send now** under it stops what Claude is doing and sends it right away.
 - **Photos and files:** tap **+** beside the message box and choose **Camera**, **Photos** or **Files**. Up to 10 per message, 25 MB each.
 - **See what Claude made:** pictures and files that Claude names in an answer are right below it. Tap to look at them, or save them on your phone. Code files open from links and from **Open file** under an edit.
+- **Beside a chat:** the three dots at the top of a chat open:
+  - **Changes:** what git says is new, edited or deleted, not committed yet or on the whole branch.
+  - **Files:** the project folder, to look at or save files.
+  - **Terminal:** PowerShell on your PC in the project folder. Commands run right away, output arrives as it is written, and you can type when a program asks for something. Up to four at once; they go on when you close it and end with Claudia. The folder is kept between commands, variables are not. Programs that draw the whole screen, such as `vim` or `claude`, don't work in it.
+  - **Side chat:** a copy of the chat to ask something on the side. The chat itself stays as it is.
+  - **Background tasks:** commands and agents Claude left running, sessions started from the chat, and what runs in the terminal.
 - **Tap to answer:** when Claude ends with choices like A, B, C or 1, 2, 3, they appear as buttons. A tap sends that answer. You can still type your own.
 - **Copy:** tap **Copy** on code, commands and Claude's messages. Tap a short snippet inside a sentence to copy just that. After copying a message, **Select a part** lets you pick just some of it.
 - **Press and hold a message** to copy it, select text or share it, or to edit and send one of yours again.
@@ -20,7 +26,7 @@ See and continue all your PC's Claude Code chats from your phone. The work alway
 - **Model and effort:** tap the model name in the message box. Your choice holds for that chat.
 - **Accounts:** switch between the CLI logins saved by the account switcher. This changes the account for every Claude Code on the PC, but not for the Claude app.
 - **Plan and usage:** **Settings** shows your plan, how much of each limit is used and when it resets, and the tokens Claude Code used on this PC in the last 30 days.
-- **Appearance:** light, dark, Aethervox Plum, or **Auto** to follow the phone. You can also pick the font of Claude's answers and the text size. It counts for this phone only.
+- **Appearance:** light, dark, Aethervox Plum, OLED (true black, for OLED screens), or **Auto** to follow the phone. You can also pick the font of Claude's answers and the text size. It counts for this phone only.
 - **Notifications:** when Claude needs your answer or finishes, with the chat's name and the start of its answer.
 
 ## You need
@@ -60,7 +66,9 @@ Claudia keeps its own files in `claudia` inside your Claude folder, usually `C:\
 
 - A message sent from the phone doesn't appear in a Claude app window that already shows that chat. Open the chat again to see it.
 - Photos are shrunk on the phone and go to Claude inside the message. Other files are saved in `uploads` (see above), and Claude may read them there without asking. Those you sent stay until you delete them.
-- A phone can open only files that Claude names in a chat. Logins, keys, `.env` files, Claude's own folder and other computers on the network are refused, whatever a chat says.
+- A phone can open files that Claude names in a chat, and those in the chat's project folder. Logins, keys, `.env` files, Claude's own folder and other computers on the network are refused, whatever a chat says.
+- **The terminal has none of these limits.** A paired phone can run any command there as you, without being asked. Pair only your own phones, and remove one you lose under the person icon.
+- What the terminal shows is kept in memory until Claudia closes, and never saved or logged.
 - New chats use your default model unless you choose one.
 
 ## If something is wrong

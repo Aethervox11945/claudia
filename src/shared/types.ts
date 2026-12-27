@@ -129,5 +129,24 @@ export type Settings = { model?: string; effort?: Effort }
 // What goes from the phone to a chat. Without `model` and `effort` it runs as before.
 export type Outgoing = { id: string; text: string; files?: string[]; model?: string; effort?: Effort }
 
+// One command in the terminal. Without `code` it still runs.
+export type TerminalRun = { id: string; command: string; cwd: string; text: string; isCut?: boolean; at: number; code?: number; isStopped?: boolean; endedAt?: number }
+export type TerminalEvent =
+  | { k: 'all'; cwd: string; runs: TerminalRun[] }
+  | { k: 'run'; run: TerminalRun }
+  | { k: 'out'; id: string; text: string }
+  | { k: 'end'; id: string; code: number; isStopped: boolean; endedAt: number; cwd: string }
+export const MAX_TERMINALS = 4
+
+export type Change = { path: string; kind: 'new' | 'edited' | 'gone'; added: number; removed: number }
+// `hasBranch` tells whether there is more to see than what isn't committed.
+export type Changes = { isRepo: boolean; branch?: string; hasBranch: boolean; files: Change[]; left?: number }
+
+// `path` leads there from the chat's folder.
+export type Entry = { name: string; path: string; isFolder: boolean; size: number }
+
+export type Task = { id: string; label: string; command?: string; isAgent: boolean; at: number; state: 'running' | 'done' | 'failed' | 'stopped' | 'ended'; hasOutput?: boolean }
+export type Tasks = { tasks: Task[]; terminals: { n: number; command: string; at: number }[] }
+
 export const MAX_FILES = 10
 export const MAX_UPLOAD = 25 * 1024 * 1024

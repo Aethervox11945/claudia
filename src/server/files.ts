@@ -1,18 +1,19 @@
-import { open, realpath } from 'node:fs/promises'
+import { open, readdir, realpath, stat } from 'node:fs/promises'
 import type { FileHandle } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, extname, isAbsolute, join, relative, resolve } from 'node:path'
 
 import { cleanPath, pathsIn } from '../shared/paths'
-import type { ChatFile } from '../shared/types'
+import type { ChatFile, Entry } from '../shared/types'
 import { configDir } from './chats'
 import { typeOfImage } from './image'
 import type { Json } from './parse'
 
-// Files on this PC that Claude names in a chat, for the phone to look at. Only
-// those, only by their place in the chat, and never what opens other doors.
+// Files on this PC for the phone to look at: those Claude names in a chat, by
+// their place in it, and those in the chat's own folder. Never what opens other doors.
 
 const MAX_TEXT = 512 * 1024
+const MOST_ENTRIES = 2000
 
 const isIn = (path: string, folder: string) => {
   const way = relative(folder, path)
@@ -101,6 +102,44 @@ export async function listFiles(line: Json, cwd: string): Promise<ChatFile[]> {
 export async function openFile(line: Json, cwd: string, i: number) {
   const path = namedIn(line)[i]
   const found = path === undefined ? undefined : await find(path, cwd)
+  if (!found) return undefined
+  const name = basename(found.real)
+
+  return { ...found, name, ...(await look(found.file, name, found.size)) }
+}
+
+// Where `way` leads from the chat's folder, as long as it stays inside.
+async function inside(folder: string, way: string): Promise<{ root: string; real: string } | undefined> {
+  if (!folder || isElsewhere(folder) || isAbsolute(way) || way.includes(':')) return undefined
+  try {
+    const root = await realpath(folder)
+    const real = await realpath(resolve(root, way))
+    return isElsewhere(real) || !isIn(real, root) || isSecret(real) || relative(root, real).split(/[\\/]/).includes('.git') ? undefined : { root, real }
+  } catch {
+    return undefined
+  }
+}
+
+export async function listFolder(folder: string, way: string): Promise<Entry[] | undefined> {
+  const at = await inside(folder, way)
+  if (!at) return undefined
+  try {
+    const all = await Promise.all((await readdir(at.real)).filter(name => name !== '.git').slice(0, MOST_ENTRIES).map(async (name): Promise<Entry | undefined> => {
+      const path = join(at.real, name)
+      if (isSecret(path) || isSecret(join(path, 'x'))) return undefined
+      const s = await stat(path).catch(() => undefined)
+      return s && { name, path: relative(at.root, path).replaceAll('\\', '/'), isFolder: s.isDirectory(), size: s.isDirectory() ? 0 : s.size }
+    }))
+    return all.filter(e => e !== undefined).sort((a, b) => Number(b.isFolder) - Number(a.isFolder) || a.name.localeCompare(b.name, undefined, { numeric: true }))
+  } catch {
+    return undefined
+  }
+}
+
+// Open, for the caller to send and close.
+export async function openIn(folder: string, way: string) {
+  const at = await inside(folder, way)
+  const found = at && (await find(at.real, at.root))
   if (!found) return undefined
   const name = basename(found.real)
 

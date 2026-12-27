@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -110,6 +110,24 @@ writeFileSync(join(docs, '.env'), 'SECRET=1\n')
 chat('Chart of the visits', 'docs-site', 140, [prompt('Make a chart of the visits, and a report'), says(`The chart is in \`out/visits.png\` and the new page in [home page.png](<out/home page.png>). I wrote it up in out/summary.md, with the numbers in **out/visits.csv** and everything as ${join(docs, 'out', 'report.pdf')}.\n\nThe script is [build.ts](build.ts:1); it reads \`.env\`.`)])
 chat('Pick a layout', 'docs-site', 150, [prompt('How could the start page look?'), says('Three layouts would work:\n\n**A) One column:** calm, and quick to read\n**B) Cards:** more on one screen\n**C) A list with pictures:** best for the guides\n\nWhich one do you want?')])
 chat('Before the release', 'docs-site', 160, [prompt('What do you need to know?'), says('Two things before I start:\n\n1. Which version is it?\n   A. 2.4\n   B. 3.0\n2. Where should it go first?\n   A. The test site\n   B. Straight to everyone')])
+chat('Preview the site', 'docs-site', 120, [
+  prompt('Start the preview and check the links'),
+  calls('b1', 'Bash', { command: 'node serve.mjs', description: 'Serve the site for a look', run_in_background: true }), returns('b1', 'Command running in background with ID: serve01.', { backgroundTaskId: 'serve01' }),
+  calls('b2', 'Bash', { command: 'node links.mjs', description: 'Check every link', run_in_background: true }), returns('b2', 'Command running in background with ID: links01.', { backgroundTaskId: 'links01' }),
+  { type: 'queue-operation', operation: 'enqueue', content: '<task-notification>\n<task-id>links01</task-id>\n<status>failed</status>\n</task-notification>' },
+  says('The preview is running. Two links are broken.'),
+], 'busy')
+{
+  const git = (...args: string[]) => spawnSync('git', ['-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: docs, windowsHide: true })
+  mkdirSync(join(docs, 'pages'), { recursive: true })
+  writeFileSync(join(docs, '.gitignore'), '.env\n')
+  writeFileSync(join(docs, 'pages', 'home.md'), '# Welcome\n\nRead the guides.\n\nAsk us anything.\n')
+  writeFileSync(join(docs, 'pages', 'old.md'), 'An old page.\n')
+  git('init', '-b', 'main'); git('add', '.gitignore', 'pages'); git('commit', '-m', 'First pages'); git('switch', '-c', 'new-home')
+  writeFileSync(join(docs, 'pages', 'search.md'), '# Search\n'); git('add', 'pages'); git('commit', '-m', 'Search page')
+  writeFileSync(join(docs, 'pages', 'home.md'), '# Welcome back\n\nRead the guides, or search them.\n\nAsk us anything.\n')
+  rmSync(join(docs, 'pages', 'old.md'))
+}
 chat('Release notes draft', 'docs-site', 130, [prompt('Draft the release notes'), says('Here is a first draft.')], 'idle')
 const long: object[] = []
 for (let i = 1; i <= 400; i++) long.push(prompt(`Question ${i}`), says(`Answer ${i}. ${'This one explains a little more. '.repeat(i % 7)}`))

@@ -9,16 +9,16 @@ import { Picture } from './image'
 import { Markdown } from './markdown'
 import { Icon, Loading, Sheet } from './ui'
 
-const PAGE = 'M11.5 3H6.25C5.56 3 5 3.56 5 4.25v11.5c0 .69.56 1.25 1.25 1.25h7.5c.69 0 1.25-.56 1.25-1.25V6.5ZM11.5 3v3.5H15M7.75 10.25h4.5M7.75 13h4.5'
+export const PAGE = 'M11.5 3H6.25C5.56 3 5 3.56 5 4.25v11.5c0 .69.56 1.25 1.25 1.25h7.5c.69 0 1.25-.56 1.25-1.25V6.5ZM11.5 3v3.5H15M7.75 10.25h4.5M7.75 13h4.5'
 const DOWN = 'M10 3.5v9M6 9l4 4 4-4M4 16.5h12'
 const MOST = 6
 
 const addressOf = (chat: string, at: number, i: number) => `/api/chats/${chat}/file?at=${at}&i=${i}`
-const sizeOf = (bytes: number) => (bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
+export const sizeOf = (bytes: number) => (bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
 const endOf = (name: string) => /\.(\w{1,8})$/.exec(name)?.[1] ?? ''
 const about = (f: ChatFile) => [endOf(f.name).toUpperCase(), sizeOf(f.size)].filter(Boolean).join(', ')
 
-function FileSheet({ address, file, onClose }: { address: string; file: ChatFile; onClose: () => void }) {
+export function FileSheet({ address, file, onClose }: { address: string; file: ChatFile; onClose: () => void }) {
   const [text, setText] = useState<string>()
   const [error, setError] = useState('')
   useEffect(() => {

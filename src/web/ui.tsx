@@ -142,6 +142,6 @@ export function Sheet({ titleId, look = '', isStuck = false, onClose, children }
   )
 }
 
-export function MenuRow({ d, label, onPick }: { d: string; label: string; onPick: () => void }) {
-  return <button class="menu-row" onClick={onPick}><Icon d={d} />{label}</button>
+export function MenuRow({ d, label, end, onPick }: { d: string; label: string; end?: ComponentChildren; onPick: () => void }) {
+  return <button class="menu-row" onClick={onPick}><Icon d={d} />{label}{end}</button>
 }

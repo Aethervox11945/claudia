@@ -1,14 +1,14 @@
 // How the app looks on this phone. The page runs this on its own before it draws
 // anything (start.ts), so it stays small.
 
-export const THEMES = [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark'], ['plum', 'Aethervox Plum']] as const
+export const THEMES = [['system', 'Auto'], ['light', 'Light'], ['dark', 'Dark'], ['plum', 'Aethervox Plum'], ['oled', 'OLED']] as const
 export const FONTS = [['serif', 'Serif'], ['sans', 'Sans'], ['mono', 'Mono']] as const
 export const SIZES = [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large'], ['huge', 'Largest']] as const
 export type Look = { theme: (typeof THEMES)[number][0]; font: (typeof FONTS)[number][0]; size: (typeof SIZES)[number][0] }
 
 export const SAVED = 'look'
 const FIRST: Look = { theme: 'system', font: 'serif', size: 'normal' }
-const COLORS = { light: '#FAF9F5', dark: '#262624', plum: '#201623' }
+const COLORS = { light: '#FAF9F5', dark: '#262624', plum: '#201623', oled: '#000000' }
 
 export function readLook(): Look {
   try {

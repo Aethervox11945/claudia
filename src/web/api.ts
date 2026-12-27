@@ -1,4 +1,4 @@
-import type { Approval, Account, Append, Chat, ChatFile, Choice, Delta, Device, Folder, Item, Model, Outgoing, Page, Plan, RunChange, Settings, Tokens } from '../shared/types'
+import type { Approval, Account, Append, Changes, Chat, ChatFile, Choice, Delta, Device, DiffLine, Entry, Folder, Item, Model, Outgoing, Page, Plan, RunChange, Settings, Tasks, Tokens } from '../shared/types'
 
 import { buzz, settled } from './native'
 
@@ -129,6 +129,21 @@ export async function loadText(path: string): Promise<string> {
   if (!answer.ok) throw new ApiError(answer.status, (await answer.json().catch(() => ({}))).error ?? 'Something went wrong.')
   return answer.text()
 }
+
+type TerminalAsk = { what: 'run'; id: string; text: string } | { what: 'type'; text: string } | { what: 'stop' | 'clear' }
+export const terminal = (chat: string, n: number, ask: TerminalAsk) => post(`/api/chats/${chat}/terminal`, { n, ...ask })
+
+export const loadChanges = (chat: string, isBranch: boolean) => call<Changes>(`/api/chats/${chat}/changes${isBranch ? '?branch' : ''}`)
+export const loadChange = (chat: string, isBranch: boolean, path: string) =>
+  call<{ lines: DiffLine[]; left: number }>(`/api/chats/${chat}/change?path=${encodeURIComponent(path)}${isBranch ? '&branch' : ''}`)
+
+export const loadFolder = (chat: string, path: string) => call<{ entries: Entry[] }>(`/api/chats/${chat}/folder?path=${encodeURIComponent(path)}`).then(f => f.entries)
+export const loadLook = (chat: string, path: string) => call<ChatFile>(`/api/chats/${chat}/open?look&path=${encodeURIComponent(path)}`)
+
+export const loadTasks = (chat: string) => call<Tasks>(`/api/chats/${chat}/tasks`)
+export const loadTask = (chat: string, id: string) => call<{ text: string }>(`/api/chats/${chat}/task?id=${id}`).then(t => t.text)
+
+export const startSide = (chat: string, message: Outgoing) => post(`/api/chats/${chat}/side`, message).then(a => (a as { id: string }).id)
 
 export type Handlers = {
   chats(change: { full: boolean; changed: Chat[]; gone: string[] }): void

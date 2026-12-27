@@ -448,3 +448,20 @@ test('a session that was not allowed is not started', async () => {
   await ended(id)
   assert.equal((await index.refresh()).some(c => c.parent === id), false)
 })
+
+test('a side chat knows the chat, is nested, and leaves it as it was', async () => {
+  const id = await newChat()
+  const before = readFileSync(index.pathOf(id)!, 'utf8')
+  const message = { id: randomUUID(), text: 'A question on the side' }
+  const [side, again] = await Promise.all([runs.side(id, message), runs.side(id, message)])
+  assert.equal(side, again)
+  assert.notEqual(side, id)
+  await ended(side)
+  await index.refresh()
+  assert.equal(readFileSync(index.pathOf(id)!, 'utf8'), before)
+  assert.equal(index.get(side)!.parent, id)
+  assert.equal(index.get(side)!.title, 'A question on the side')
+  const said = (await items(side)).map(i => ('text' in i ? i.text : ''))
+  assert.deepEqual(said, ['The first message', 'The first answer', 'A question on the side', 'Hello.'])
+  assert.match(JSON.stringify(asked.at(-1).messages), /The first answer/)
+})

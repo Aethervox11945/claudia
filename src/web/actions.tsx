@@ -6,6 +6,8 @@ import { canFill, fill } from './composer'
 import { buzz } from './native'
 import { startIn } from './new'
 import { pins, togglePin } from './pins'
+import { ToolRows } from './tools'
+import type { Tool } from './tools'
 import { COPY, MenuRow, MOVE, PEN, PIN, PLUS, Sheet } from './ui'
 
 function Rename({ chat, onClose }: { chat: Chat; onClose: () => void }) {
@@ -41,7 +43,7 @@ function Rename({ chat, onClose }: { chat: Chat; onClose: () => void }) {
   )
 }
 
-export function ChatActions({ chat, onArrange, onClose }: { chat: Chat; onArrange?: () => void; onClose: () => void }) {
+export function ChatActions({ chat, onArrange, onTool, onClose }: { chat: Chat; onArrange?: () => void; onTool?: (tool: Tool) => void; onClose: () => void }) {
   const [isNaming, setNaming] = useState(false)
   const isPinned = pins.use().includes(chat.id)
   if (isNaming) return <Rename chat={chat} onClose={onClose} />
@@ -50,6 +52,7 @@ export function ChatActions({ chat, onArrange, onClose }: { chat: Chat; onArrang
     <Sheet titleId="actions-title" onClose={onClose}>
       <header><div><h2 id="actions-title" class="one-line">{chat.title}</h2><p class="sub">{chat.folder}</p></div></header>
       <div class="menu">
+        {onTool && <ToolRows chat={chat} onPick={tool => { onClose(); onTool(tool) }} />}
         <MenuRow d={PIN} label={isPinned ? 'Unpin' : 'Pin to the top'} onPick={() => { togglePin(chat.id); onClose() }} />
         {onArrange && <MenuRow d={MOVE} label="Change the order" onPick={() => { onClose(); onArrange() }} />}
         <MenuRow d={PEN} label="Rename" onPick={() => setNaming(true)} />

@@ -31,8 +31,15 @@
   --accent: #E5A4CB; --on-accent: #34122A; --bad: #FF9C9C; --add: #24402C; --del: #57283A;
   --c-word: #F0A9CF; --c-text: #A9CB98; --c-number: #E4C07F;
 }
+/* Black where nothing is, so an OLED screen has those dots off. The text is
+   a little softer than white, which would glare and smear on black. */
+:root[data-theme=oled] {
+  --bg: #000000; --raised: #141413; --soft: #242321; --text: #ECEAE4; --muted: #A5A298; --line: #2F2E2B;
+  --accent: #E38F70; --on-accent: #2B140B; --bad: #FF9C9C; --add: #15331E; --del: #431E20;
+  --c-word: #EDA58A; --c-text: #A9CB98; --c-number: #E4C07F;
+}
 :root[data-theme=light] { color-scheme: light; }
-:root[data-theme=dark], :root[data-theme=plum] { color-scheme: dark; }
+:root[data-theme=dark], :root[data-theme=plum], :root[data-theme=oled] { color-scheme: dark; }
 :root[data-size=small] { --size: .9; }
 :root[data-size=large] { --size: 1.13; }
 :root[data-size=huge] { --size: 1.28; }
@@ -571,3 +578,43 @@ html:has(#splash), #splash { background: var(--bg); animation: blend .5s .06s ea
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, *::backdrop { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
+
+/* Beside a chat: changes, files, terminal and tasks */
+.sheet.tall { height: calc(var(--height, 100dvh) - env(safe-area-inset-top) - 24px); }
+.sheet.tall .sheet-body { padding-bottom: calc(env(safe-area-inset-bottom) + 20px); }
+.menu hr { margin: 6px var(--edge); border: 0; border-top: 1px solid var(--line); }
+.menu-row .counts { margin-left: auto; }
+.counts { display: flex; flex: none; gap: 8px; color: var(--muted); font-size: var(--t4); font-variant-numeric: tabular-nums; }
+.sheet > header > .counts { padding: 5px 10px 0 0; }
+.counts .plus { color: var(--c-text); }
+.counts .minus, .sub.bad { color: var(--bad); }
+.tabs { flex: none; display: flex; gap: 8px; padding: 0 var(--edge) 14px; }
+.tabs button { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: var(--r2); background: var(--soft); color: var(--muted); font-size: var(--t4); font-weight: 600; transition: background-color .2s, color .2s; }
+.tabs.wide button { flex: 1; }
+.tabs button[aria-pressed=true] { background: var(--text); color: var(--bg); }
+.change { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px; color: inherit; text-align: left; text-decoration: none; transition: background-color .2s; }
+.change:active { background: var(--soft); }
+.change > svg { flex: none; color: var(--muted); }
+.change > .sub { flex: none; }
+.change .choice-text { font-weight: 500; }
+.change-body { padding: 0 12px 12px; }
+.change-body > * + * { margin-top: 8px; }
+.group.flat li { display: block; min-height: 0; padding: 0; }
+.hide.words { width: auto; padding: 0 10px; font-size: var(--t4); font-weight: 600; }
+.sheet-body section > h3 { padding: 0 2px 8px; color: var(--muted); font-size: var(--t4); font-weight: 600; }
+.sheet-body section + section { margin-top: 22px; }
+.field.area { display: block; height: auto; padding: 14px 16px; resize: none; line-height: 1.45; }
+.sheet.tall .terminal { padding-bottom: 14px; }
+.ran > * + * { margin-top: 4px; }
+.sheet-body > .ran + .ran { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ran pre { margin-top: 8px; padding: 0; background: none; font: var(--code)/1.55 var(--mono); user-select: text; -webkit-user-select: text; }
+.ran .sub { overflow-wrap: anywhere; }
+.ran .ran-command { margin-top: 2px; font-weight: 600; }
+.ran .working { margin-top: 8px; }
+.sheet .terminal-foot { gap: 8px; border-top: 1px solid var(--line); }
+.terminal-foot .error:empty { display: none; }
+.terminal-foot .one-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.terminal-foot form { display: flex; gap: 8px; }
+.terminal-foot .field { flex: 1; min-width: 0; height: 48px; font-family: var(--mono); }
+.terminal-foot .button { flex: none; height: 48px; }
+.terminal-foot .go { background: var(--accent); color: var(--on-accent); }

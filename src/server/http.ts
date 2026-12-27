@@ -7,8 +7,8 @@ import { gzipSync } from 'node:zlib'
 
 import type { Auth } from './auth'
 import type { ChatIndex } from './chats'
-import { APPROVALS, EFFORTS, MAX_FILES, MAX_UPLOAD } from '../shared/types'
-import type { Outgoing, Page, Settings } from '../shared/types'
+import { APPROVALS, EFFORTS, MAX_FILES, MAX_TERMINALS, MAX_UPLOAD } from '../shared/types'
+import type { Outgoing, Page, Settings, Tasks } from '../shared/types'
 import { AccountError } from './accounts'
 import type { Accounts } from './accounts'
 import type { Live } from './live'
@@ -18,7 +18,10 @@ import type { Push } from './push'
 import { RunRefusal } from './runs'
 import type { Runs } from './runs'
 import { lastSettings, readImage, readLine, readPage, readRecord } from './transcript'
-import { listFiles, openFile } from './files'
+import { listChanges, readChange } from './changes'
+import { listFiles, listFolder, openFile, openIn } from './files'
+import { listTasks, readTask } from './tasks'
+import { Terminals } from './terminal'
 import { TooLarge } from './uploads'
 
 export type Options = {
@@ -26,6 +29,7 @@ export type Options = {
   index: ChatIndex
   live: Live
   runs: Runs
+  terminals?: Terminals
   accounts: Accounts
   push: Push
   notifier: Notifier
@@ -103,7 +107,27 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
   throw new Refusal(400, 'Not valid JSON.')
 }
 
-export function createHelper({ auth, index, live, runs, accounts, push, notifier, webDir, port, publicUrl }: Options) {
+async function sendFile(req: IncomingMessage, res: ServerResponse, found: NonNullable<Awaited<ReturnType<typeof openFile>>>, isSaved: boolean) {
+  res.writeHead(200, {
+    'Content-Type': isSaved ? 'application/octet-stream' : found.type,
+    'Content-Length': found.size,
+    'Cache-Control': 'no-store',
+    // Whatever is in it, it can't do anything as a page.
+    'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    'Content-Disposition': `${isSaved || found.kind === 'other' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(found.name).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16)}`)}`,
+  })
+  if (req.method === 'HEAD' || found.size === 0) {
+    await found.file.close()
+    res.end()
+    return
+  }
+  // No more than was promised, should it be growing.
+  const stream = found.file.createReadStream({ start: 0, end: found.size - 1 })
+  stream.on('error', () => res.destroy()).pipe(res)
+  res.on('close', () => stream.destroy())
+}
+
+export function createHelper({ auth, index, live, runs, terminals = new Terminals(index), accounts, push, notifier, webDir, port, publicUrl }: Options) {
   const origins = new Map<string, string>([
     [`localhost:${port}`, `http://localhost:${port}`],
     [`127.0.0.1:${port}`, `http://127.0.0.1:${port}`],
@@ -209,6 +233,7 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       const id = /^\/api\/devices\/([\w-]+)$/.exec(url.pathname)?.[1]
       if (!id || !auth.remove(id)) throw new Refusal(404, 'No such device.')
       live.dropDevice(id)
+      terminals.dropDevice(id)
       if (id === device.id) res.setHeader('Set-Cookie', [`${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0`, DROP_OLD])
       json(req, res, 200, { ok: true })
       return
@@ -263,13 +288,29 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       return
     }
     if (!isRead) {
-      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|now|stop|answer|take|rename)$/.exec(url.pathname) ?? []
+      const [, chat, act] = /^\/api\/chats\/([\w-]+)\/(send|now|stop|answer|take|rename|side|terminal)$/.exec(url.pathname) ?? []
       if (req.method !== 'POST' || !chat || !act) throw new Refusal(404, 'Not found.')
       const body = await readBody(req)
       if (!index.pathOf(chat)) await index.refresh()
       if (!index.get(chat)) throw new Refusal(404, 'This chat is no longer on the PC.')
       if (act === 'send') {
         await runs.send(chat, checkMessage(body))
+      } else if (act === 'side') {
+        const message = checkMessage(body)
+        if (message.text.trim() === '') throw new Refusal(400, 'Write a few words to start the side chat.')
+        json(req, res, 200, { id: await runs.side(chat, message) })
+        return
+      } else if (act === 'terminal') {
+        const { n, what, id, text } = body
+        if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_TERMINALS) throw new Refusal(400, 'Bad terminal.')
+        if (what === 'stop') terminals.stop(chat, n)
+        else if (what === 'clear') terminals.clear(chat, n)
+        else {
+          if (typeof text !== 'string' || text.length > 8000 || text.includes('\0')) throw new Refusal(400, 'That is too long for the terminal.')
+          if (what === 'type') terminals.type(chat, n, text)
+          else if (what === 'run' && typeof id === 'string' && UUID.test(id) && text.trim() !== '') terminals.run(chat, n, id, text)
+          else throw new Refusal(400, 'Bad request.')
+        }
       } else if (act === 'now') {
         await runs.sendNow(chat, String(body.id))
       } else if (act === 'stop') {
@@ -341,6 +382,48 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
       return
     }
 
+    const [, own, tool] = /^\/api\/chats\/([\w-]+)\/(terminal|changes|change|folder|open|tasks|task)$/.exec(url.pathname) ?? []
+    if (own && tool) {
+      if (!index.get(own)) await index.refresh()
+      const chat = index.get(own)
+      if (!chat) throw new Refusal(404, 'This chat is no longer on the PC.')
+      const way = url.searchParams.get('path') ?? ''
+      const isBranch = url.searchParams.has('branch')
+      if (tool === 'terminal') {
+        const n = Number(url.searchParams.get('n'))
+        if (!Number.isInteger(n) || n < 1 || n > MAX_TERMINALS) throw new Refusal(400, 'Bad terminal.')
+        if (!chat.path) throw new Refusal(409, 'This chat has no folder on the PC.')
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' })
+        terminals.watch(res, device.id, own, n)
+      } else if (tool === 'changes') {
+        json(req, res, 200, await listChanges(chat.path, isBranch))
+      } else if (tool === 'change') {
+        json(req, res, 200, await readChange(chat.path, isBranch, way))
+      } else if (tool === 'folder') {
+        const entries = await listFolder(chat.path, way)
+        if (!entries) throw new Refusal(404, "This folder is no longer there, or can't be opened from a phone.")
+        json(req, res, 200, { entries })
+      } else if (tool === 'open') {
+        const found = await openIn(chat.path, way)
+        if (!found) throw new Refusal(404, "This file is no longer there, or can't be opened from a phone.")
+        if (url.searchParams.has('look')) {
+          await found.file.close()
+          json(req, res, 200, { i: 0, path: way, name: found.name, size: found.size, kind: found.kind })
+        } else await sendFile(req, res, found, url.searchParams.has('save'))
+      } else {
+        const path = index.pathOf(own)
+        if (tool === 'tasks') {
+          const all: Tasks = { tasks: path ? await listTasks(path, chat.state !== 'closed') : [], terminals: terminals.running(own) }
+          json(req, res, 200, all)
+        } else {
+          const text = path && (await readTask(path, url.searchParams.get('id') ?? ''))
+          if (text === undefined) throw new Refusal(404, 'Its output is no longer on the PC.')
+          json(req, res, 200, { text })
+        }
+      }
+      return
+    }
+
     const [, id, what] = /^\/api\/chats\/([\w-]+)\/(messages|line|image|files|file|settings)$/.exec(url.pathname) ?? []
     if (id && what) {
       if (!index.pathOf(id)) await index.refresh()
@@ -375,24 +458,7 @@ export function createHelper({ auth, index, live, runs, accounts, push, notifier
         }
         const found = line && (await openFile(line, cwd, param('i') ?? 0))
         if (!found) throw new Refusal(404, 'This file is no longer on the PC.')
-        const isSaved = url.searchParams.has('save')
-        res.writeHead(200, {
-          'Content-Type': isSaved ? 'application/octet-stream' : found.type,
-          'Content-Length': found.size,
-          'Cache-Control': 'no-store',
-          // Whatever is in it, it can't do anything as a page.
-          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
-          'Content-Disposition': `${isSaved || found.kind === 'other' ? 'attachment' : 'inline'}; filename*=UTF-8''${encodeURIComponent(found.name).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16)}`)}`,
-        })
-        if (req.method === 'HEAD' || found.size === 0) {
-          await found.file.close()
-          res.end()
-          return
-        }
-        // No more than was promised, should it be growing.
-        const stream = found.file.createReadStream({ start: 0, end: found.size - 1 })
-        stream.on('error', () => res.destroy()).pipe(res)
-        res.on('close', () => stream.destroy())
+        await sendFile(req, res, found, url.searchParams.has('save'))
         return
       }
       if (what === 'settings') {

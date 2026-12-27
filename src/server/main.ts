@@ -14,6 +14,7 @@ import { Push } from './push'
 import { Runs } from './runs'
 import { appFolders, Started } from './started'
 import { Tailnet } from './tailnet'
+import { Terminals } from './terminal'
 import { draw, harmless } from './window'
 
 const { values } = parseArgs({ options: { port: { type: 'string', default: '4517' }, url: { type: 'string' }, local: { type: 'boolean', default: false } } })
@@ -31,6 +32,7 @@ const index = new ChatIndex(new Started(join(configDir(), 'claudia', 'started.js
 const runs = new Runs(index)
 void runs.uploads.tidy()
 const live = new Live(index, runs)
+const terminals = new Terminals(index)
 const webDir = join(dirname(fileURLToPath(import.meta.url)), 'web')
 const push = new Push(join(configDir(), 'claudia', 'push.json'))
 const notifier = new Notifier(auth, push, index, live, runs)
@@ -48,7 +50,7 @@ const tailnet = values.url || values.local ? undefined : new Tailnet(port, {
   },
 })
 const publicUrl = () => (values.url ? new URL(values.url).origin : tailnet?.url)
-const server = createHelper({ auth, index, live, runs, accounts: new Accounts(), push, notifier, webDir, port, publicUrl })
+const server = createHelper({ auth, index, live, runs, terminals, accounts: new Accounts(), push, notifier, webDir, port, publicUrl })
 
 // The window: drawn anew whenever something changes, and a plain log elsewhere.
 const isWindow = process.stdout.isTTY === true
@@ -130,6 +132,7 @@ function quit() {
   tailnet?.close()
   notifier.close()
   runs.close()
+  terminals.close()
   live.close()
   server.close()
   process.exit(0)

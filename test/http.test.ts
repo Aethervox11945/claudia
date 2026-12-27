@@ -71,7 +71,7 @@ async function paired(headers?: Record<string, string>) {
 }
 
 test('nothing about chats is given without pairing', async () => {
-  for (const path of ['/api/devices', '/api/events', `/api/chats/${ID}/messages`, `/api/chats/${ID}/line?at=0`, `/api/chats/${ID}/image?at=0&i=0`, `/api/chats/${ID}/files?at=0`, `/api/chats/${ID}/file?at=0&i=0`, '/api/nope'])
+  for (const path of ['/api/devices', '/api/events', `/api/chats/${ID}/messages`, `/api/chats/${ID}/line?at=0`, `/api/chats/${ID}/image?at=0&i=0`, `/api/chats/${ID}/files?at=0`, `/api/chats/${ID}/file?at=0&i=0`, ...['terminal?n=1', 'changes', 'change?path=x', 'folder?path=', 'open?path=x', 'tasks', 'task?id=x'].map(p => `/api/chats/${ID}/${p}`), '/api/nope'])
     assert.equal((await ask('GET', path)).status, 401, path)
   assert.equal((await ask('GET', '/api/devices', { cookie: 'claudia=wrong' })).status, 401)
   assert.equal((await ask('GET', '/')).status, 200)
@@ -318,4 +318,17 @@ test('a file that Claude names is sent, and can do nothing as a page', async () 
   } finally {
     rmSync(real, { force: true })
   }
+})
+
+test('the terminal needs a paired phone and its own page', async () => {
+  const body = JSON.stringify({ n: 1, what: 'run', id: '22222222-2222-4222-8222-222222222222', text: 'echo hi' })
+  const path = `/api/chats/${ID}/terminal`
+  assert.equal((await ask('POST', path, post(), body)).status, 401)
+  const cookie = (await paired()).split(';')[0]!
+  assert.equal((await ask('POST', path, { ...post('https://evil.example'), cookie }, body)).status, 403)
+  assert.equal((await ask('POST', path, { origin: `http://localhost:${port}`, 'content-type': 'application/json', cookie }, body)).status, 403)
+  for (const wrong of [{ n: 0 }, { n: 99 }, { what: 'other' }, { id: 'x' }, { text: '' }, { text: 'x'.repeat(8001) }, { text: 7 }])
+    assert.equal((await ask('POST', path, { ...post(), cookie }, JSON.stringify({ ...JSON.parse(body), ...wrong }))).status, 400, JSON.stringify(wrong).slice(0, 40))
+  assert.equal((await ask('GET', `${path}?n=9`, { cookie })).status, 400)
+  assert.equal((await ask('GET', `/api/chats/${ID}/open?path=..%2F..%2Fx`, { cookie })).status, 404)
 })

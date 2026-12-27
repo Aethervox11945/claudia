@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { createSdkMcpServer, query, tool } from '@anthropic-ai/claude-agent-sdk'
+import { createSdkMcpServer, forkSession, query, tool } from '@anthropic-ai/claude-agent-sdk'
 import type { Options, PermissionMode, PermissionResult, Query, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 
@@ -112,6 +112,8 @@ export class Runs implements PhoneRuns {
   // Claude Code processes that haven't ended yet.
   private alive = new Set<number>()
   private isSwitching = false
+  // Side chats, by the message each began with.
+  private sides = new Map<string, Promise<string>>()
   private closing = new Map<string, Promise<void>>()
   private watch: NodeJS.Timeout | undefined
   private known: { login: number; at: number; models: Promise<Model[]> } | undefined
@@ -220,6 +222,29 @@ export class Runs implements PhoneRuns {
       return { id, text, files: uploads.map(u => u.name), isHeld: false, content: await this.uploads.toContent(text, uploads) } satisfies Queued
     }
     return this.sendWhole(chat, id, pick, model, effort)
+  }
+
+  // A copy of a chat, nested under it, that goes on by itself with a message.
+  async side(chat: string, message: Outgoing): Promise<string> {
+    let made = this.sides.get(message.id)
+    if (!made) {
+      const path = this.index.get(chat)?.path
+      if (!this.index.pathOf(chat)) throw new RunRefusal('This chat has only just begun. Try again in a moment.')
+      if (!path || !existsSync(path)) throw new RunRefusal(`The folder ${path || 'of this chat'} is no longer on the PC.`)
+      if (!this.hasLogin()) throw new RunRefusal("Claude Code isn't signed in on your PC.")
+      if (this.isSwitching) throw new RunRefusal('Accounts are being switched. Send it again in a moment.')
+      made = forkSession(chat, { title: message.text.replace(/\s+/g, ' ').trim().slice(0, 80) || 'Side chat' }).then(async ({ sessionId }) => {
+        this.index.started.add(sessionId, chat)
+        await this.index.refresh()
+        return sessionId
+      })
+      this.sides.set(message.id, made)
+      made.catch(() => this.sides.delete(message.id))
+    }
+    const id = await made
+    await this.send(id, message)
+
+    return id
   }
 
   private async sendWhole(chat: string, id: string, pick: () => Promise<Queued>, model?: string, effort?: Effort): Promise<void> {

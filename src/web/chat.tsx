@@ -15,6 +15,8 @@ import { buzz, useHold } from './native'
 import { Picks, QuestionRow } from './question'
 import { AskSheet } from './sheet'
 import { TakeOver } from './takeover'
+import { ToolSheet } from './tools'
+import type { Tool } from './tools'
 import { BRANCH, Chevron, Fold, Icon, Loading, Offline, TopBar } from './ui'
 import { openQuestion, summarize, toRows } from './rows'
 import type { Call, Row } from './rows'
@@ -259,6 +261,7 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
   // Where the chat ended when it was opened.
   const opened = useRef(Infinity)
   const [isMenu, setMenu] = useState(false)
+  const [tool, setTool] = useState<Tool>()
   // The height below the first message, to hold the view while older ones land above.
   const below = useRef<number | undefined>(undefined)
 
@@ -452,7 +455,8 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
           <button class="button" disabled={!isOnline} onClick={() => setTaking(true)}>Continue here</button>
         </div>
       )}
-      {isMenu && chat && <ChatActions chat={chat} onClose={() => setMenu(false)} />}
+      {isMenu && chat && <ChatActions chat={chat} onTool={setTool} onClose={() => setMenu(false)} />}
+      {tool && chat && <ToolSheet tool={tool} chat={chat} family={family} onClose={() => setTool(undefined)} />}
       {isTaking && state !== 'closed' && <TakeOver chat={id} state={state} isQuestion={isQuestion} onDone={() => setTaking(false)} onClose={() => setTaking(false)} />}
       {data && chat && state === 'closed' && (
         <Composer key={id} chat={id} run={run} shownIds={shownIds} isOnline={isOnline} onSent={onSent} />

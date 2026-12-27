@@ -181,6 +181,30 @@ export async function readLine(path: string, at: number): Promise<Item[]> {
   return (line && parseLine(line, at, true)?.items) ?? []
 }
 
+// The lines `isWanted` picks by their bytes, from the newest part of a chat.
+export async function readRecords(path: string, isWanted: (line: Buffer) => boolean): Promise<Json[]> {
+  const file = await open(path, 'r')
+  try {
+    const { size } = await file.stat()
+    const from = Math.max(0, size - BUDGET)
+    const buffer = await readRange(file, from, size)
+    const found: Json[] = []
+    for (let start = from === 0 ? 0 : buffer.indexOf(NEWLINE) + 1, end; (end = buffer.indexOf(NEWLINE, start)) !== -1; start = end + 1) {
+      const line = buffer.subarray(start, end)
+      if (!isWanted(line)) continue
+      try {
+        found.push(JSON.parse(line.toString('utf8')))
+      } catch {
+        // Not whole.
+      }
+    }
+
+    return found
+  } finally {
+    await file.close()
+  }
+}
+
 export async function readRecord(path: string, at: number): Promise<Json | undefined> {
   const line = await readRaw(path, at)
   try {
