@@ -235,6 +235,8 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
 }) {
   const [data, setData] = useState<Data>()
   const [error, setError] = useState<string>()
+  // The PC could not be reached, as opposed to an answer that says no.
+  const [isLost, setLost] = useState(false)
   const [isTaking, setTaking] = useState(false)
   const [run, setRun] = useState<RunView | null>(null)
   const [older, setOlder] = useState<'idle' | 'busy' | 'failed'>('idle')
@@ -271,6 +273,8 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
       connection.follow(id, page.end)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Can't reach your PC.")
+      // Tailscale answers with these for a PC where Claudia is not running.
+      setLost(!(e instanceof ApiError) || [502, 503, 504].includes(e.status))
       // The list still updates, and tells when the PC is back.
       connection.follow(undefined)
     }
@@ -313,10 +317,13 @@ export function ChatView({ id, chat, family, isOnline, connection, hooks }: {
     }
   }, [id])
 
-  // A first load that failed goes again once the PC is back.
+  // A first load that failed goes again once the PC is back. That may never
+  // have shown, when only this one request was lost.
   useEffect(() => {
-    if (isOnline && error && !data) void load()
-  }, [isOnline])
+    if (!isOnline || !error || data || !isLost) return
+    const timer = setTimeout(() => void load(), 1500)
+    return () => clearTimeout(timer)
+  }, [isOnline, error])
 
   const loadOlder = useCallback(async (isRetry = false) => {
     if (!data?.more || isLoading.current || (older === 'failed' && !isRetry)) return

@@ -9,8 +9,28 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const answer = await fetch(path, { ...init, signal: AbortSignal.timeout(30_000) })
+// A phone that wakes up asks before its network is back, and what it asked then
+// can stay unanswered for good. So asks again, with more patience each time.
+async function insist(path: string, patience: number[]): Promise<Response> {
+  for (const ms of patience) {
+    const stop = new AbortController()
+    let timer = setTimeout(() => stop.abort(), ms)
+    try {
+      const answer = await fetch(path, { signal: stop.signal })
+      // It answers; a long chat on a slow line may take its time.
+      clearTimeout(timer)
+      timer = setTimeout(() => stop.abort(), 30_000)
+      return answer
+    } catch (e) {
+      clearTimeout(timer)
+      if (!stop.signal.aborted) throw e
+    }
+  }
+  throw new Error('No answer.')
+}
+
+async function call<T>(path: string, init?: RequestInit, patience?: number[]): Promise<T> {
+  const answer = await (patience ? insist(path, patience) : fetch(path, { ...init, signal: AbortSignal.timeout(30_000) }))
   // Before it is even unpacked, which takes a moment for a long chat.
   if (!init) await settled()
   const body = await answer.json().catch(() => ({}))
@@ -26,7 +46,7 @@ const post = (path: string, body: object) =>
     throw e
   })
 
-export const checkPaired = () => call<unknown>('/api/devices')
+export const checkPaired = () => call<unknown>('/api/devices', undefined, [5000])
 
 export const loadDevices = () => call<{ devices: Device[] }>('/api/devices').then(d => d.devices)
 
@@ -109,7 +129,7 @@ export const answerAsk = (chat: string, answer: { ask: string; choice: Choice; n
   post(`/api/chats/${chat}/answer`, answer)
 
 export const loadPage = (chat: string, before?: number) =>
-  call<Page>(`/api/chats/${chat}/messages${before === undefined ? '' : `?before=${before}`}`)
+  call<Page>(`/api/chats/${chat}/messages${before === undefined ? '' : `?before=${before}`}`, undefined, [4000, 8000, 18_000])
 
 export const loadSteps = (chat: string, to: number) => call<Steps>(`/api/chats/${chat}/steps?to=${to}`)
 
@@ -167,6 +187,11 @@ export class Connection {
   private source: EventSource | undefined
   private retry: number | undefined
   private wait = 500
+  // How long it may take to open.
+  private patience = 4000
+  private stuck: number | undefined
+  // Counts up, so that an answer from an earlier try is known as such.
+  private turn = 0
   private heard = Date.now()
   private chat: string | undefined
   private from = 0
@@ -178,9 +203,16 @@ export class Connection {
     }, 5000)
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') this.close()
-      else this.open()
+      else this.fresh()
     })
-    addEventListener('online', () => this.open())
+    addEventListener('online', () => this.fresh())
+  }
+
+  // What failed before says nothing about now.
+  private fresh() {
+    this.wait = 500
+    this.patience = 4000
+    this.open()
   }
 
   follow(chat: string | undefined, from = 0) {
@@ -190,7 +222,9 @@ export class Connection {
   }
 
   close() {
+    this.turn++
     clearTimeout(this.retry)
+    clearTimeout(this.stuck)
     this.source?.close()
     this.source = undefined
   }
@@ -201,6 +235,18 @@ export class Connection {
     const chat = this.chat
     const source = new EventSource(chat ? `/api/events?chat=${chat}&from=${this.from}` : '/api/events')
     this.source = source
+    // Without this, one sent into a network that was still asleep hangs silently.
+    this.stuck = window.setTimeout(() => {
+      this.patience = Math.min(this.patience * 2, 16_000)
+      this.on.online(false)
+      this.open()
+    }, this.patience)
+    source.addEventListener('open', () => {
+      if (this.source !== source) return
+      clearTimeout(this.stuck)
+      this.patience = 4000
+      this.heard = Date.now()
+    })
     const listen = (name: string, act: (data: any) => void) =>
       source.addEventListener(name, e => {
         if (this.source !== source) return
@@ -231,14 +277,15 @@ export class Connection {
   }
 
   private async again() {
+    const turn = this.turn
     try {
       await checkPaired()
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) {
+      if (turn === this.turn && e instanceof ApiError && e.status === 401) {
         this.on.unpaired()
         return
       }
     }
-    if (document.visibilityState === 'visible') this.open()
+    if (turn === this.turn && document.visibilityState === 'visible') this.open()
   }
 }
