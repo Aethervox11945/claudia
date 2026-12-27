@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks'
 import type { Question } from '../shared/types'
 import { ApiError, sendMessage } from './api'
-import { Choices, newDraft } from './choices'
+import { Choices, newDraft, NO_ANSWER } from './choices'
 import { newId } from './ids'
 import { answerWith, choicesIn } from './pick'
 import { readAnswer } from './rows'
@@ -9,7 +9,7 @@ import type { Call } from './rows'
 import { Icon, TICK } from './ui'
 
 function Asked({ q, answer }: { q: Question; answer?: string }) {
-  const { picked, own } = answer === undefined ? { picked: [], own: '' } : readAnswer(q, answer)
+  const { picked, own } = answer === undefined || answer === NO_ANSWER ? { picked: [], own: '' } : readAnswer(q, answer)
   return (
     <div>
       <p class="asked-title">{q.question}</p>
@@ -23,15 +23,20 @@ function Asked({ q, answer }: { q: Question; answer?: string }) {
             </li>
           )
         })}
+        {answer === NO_ANSWER && <li>Skipped</li>}
         {own && <li class="picked"><span class="mark" aria-hidden="true">✓</span><span>{own}</span></li>}
       </ul>
     </div>
   )
 }
 
+const asMessage = (questions: { question: string }[], answers: string[]) => questions.map((q, i) => `${q.question}\n${answers[i] === NO_ANSWER ? 'No preference' : answers[i]}`).join('\n\n')
+
 // The choices in Claude's last answer, to tap instead of typing "B".
 export function Picks({ chat, text, onSent }: { chat: string; text: string; onSent: () => void }) {
   const asked = useMemo(() => choicesIn(text), [text])
+  const questions = useMemo((): Question[] => asked.map(a => ({ question: a.question || 'Your answer', header: '', multi: a.isMulti, options: a.options.map(o => ({ label: o.label, description: '' })) })), [asked])
+  const [draft, setDraft] = useState(() => newDraft(questions))
   const [picked, setPicked] = useState<number[][]>(() => asked.map(() => []))
   const [isBusy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -40,8 +45,7 @@ export function Picks({ chat, text, onSent }: { chat: string; text: string; onSe
 
   // One question with one answer: the tap is the answer.
   const isOne = asked.length === 1 && !asked[0]!.isMulti
-  const send = async (all: number[][]) => {
-    const said = answerWith(asked, all)
+  const send = async (said: string) => {
     if (attempt.text !== said) Object.assign(attempt, { id: newId(), text: said })
     setBusy(true)
     setError('')
@@ -60,14 +64,25 @@ export function Picks({ chat, text, onSent }: { chat: string; text: string; onSe
     const next = asked[i]!.isMulti ? (now.includes(n) ? now.filter(x => x !== n) : [...now, n].sort((a, b) => a - b)) : [n]
     const all = picked.map((p, at) => (at === i ? next : p))
     setPicked(all)
-    if (isOne) void send(all)
+    if (isOne) void send(answerWith(asked, all))
   }
+
+  // Several go one by one, like any other questions of Claude.
+  if (asked.length > 1) return (
+    <div class="picks asked open">
+      <Choices questions={questions} draft={draft} onDraft={setDraft} isLocked={false} isBusy={isBusy} error={error} keys={asked.map(a => a.options.map(o => o.key))}
+        // "B) 3.0", the way Claude marked it.
+        onSend={answers => void send(asMessage(questions, answers.map((answer, i) => {
+          const said = [...draft.picked[i]!.map(label => asked[i]!.options.find(o => o.label === label)!).map(o => `${o.key}) ${o.label}`), draft.own[i]!.trim()].filter(Boolean)
+          return said.join('\n') || answer
+        })))} />
+    </div>
+  )
 
   return (
     <div class="picks">
       {asked.map((a, i) => (
         <div role="group" aria-label={a.question || 'Your answer'}>
-          {asked.length > 1 && <p class="asked-title">{a.question}</p>}
           <div class="choices">
             {a.options.map((o, n) => {
               const isPicked = picked[i]!.includes(n)
@@ -82,7 +97,7 @@ export function Picks({ chat, text, onSent }: { chat: string; text: string; onSe
         </div>
       ))}
       <p class="error" aria-live="polite">{error}</p>
-      {!isOne && <button class="button main" disabled={isBusy || picked.some(p => p.length === 0)} onClick={() => void send(picked)}>{isBusy ? 'Sending' : 'Send'}</button>}
+      {!isOne && <button class="button main" disabled={isBusy || picked.some(p => p.length === 0)} onClick={() => void send(answerWith(asked, picked))}>{isBusy ? 'Sending' : 'Send'}</button>}
     </div>
   )
 }
@@ -97,9 +112,9 @@ export function QuestionRow({ chat, call, canAnswer, onSent }: { chat: string; c
   // The same answer keeps its id, so a second try can't deliver it twice.
   const [attempt] = useState<{ id: string; text: string }>(() => ({ id: '', text: '' }))
 
-  const send = async (answers: Record<string, string>) => {
+  const send = async (answers: string[]) => {
     if (isBusy) return
-    const text = questions.map(q => `${q.question}\n${answers[q.question]}`).join('\n\n')
+    const text = asMessage(questions, answers)
     if (attempt.text !== text) Object.assign(attempt, { id: newId(), text })
     setBusy(true)
     setError('')

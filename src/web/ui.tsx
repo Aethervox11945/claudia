@@ -134,6 +134,8 @@ export function Sheet({ titleId, look = '', isStuck = false, onClose, children }
   useLayoutEffect(() => {
     const el = dialog.current!
     el.showModal()
+    // Browsers pick the first button, and frame it if the last thing done was typing.
+    if (!document.activeElement?.matches('input, textarea')) (el.tabIndex = -1, el.focus({ preventScroll: true }))
     // As far as at the start, also when it grows on the way.
     el.style.setProperty('--rise', `${el.offsetHeight}px`)
     return () => slideOut(el)

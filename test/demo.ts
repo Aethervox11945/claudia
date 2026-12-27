@@ -178,8 +178,9 @@ const api = await startMockApi(body => {
     return [{ type: 'text', slowly: true, text: 'That worked. The **first search** now takes the same time as the others, and nothing else changed.' }]
   }
   if (/question/i.test(text)) return [use('AskUserQuestion', { questions: [
-    { question: 'Where should the finished index be kept?', header: 'Storage', multiSelect: false, options: [{ label: 'In memory', description: 'Fastest, and rebuilt at every start' }, { label: 'On disk', description: 'Starts sooner, needs about 40 MB' }] },
+    { question: 'Where should the finished index be kept?', header: 'Storage', multiSelect: false, options: [{ label: 'In memory (Recommended)', description: 'Fastest, and rebuilt at every start' }, { label: 'On disk', description: 'Starts sooner, needs about 40 MB' }] },
     { question: 'Which searches should use it?', header: 'Scope', multiSelect: true, options: [{ label: 'Products', description: '' }, { label: 'Orders', description: '' }, { label: 'Customers', description: '' }] },
+    { question: 'When should it be rebuilt?', header: 'Timing', multiSelect: false, options: [{ label: 'At every start', description: '' }, { label: 'Once a night', description: '' }] },
   ] })]
   if (/edit/i.test(text)) return [use('Write', { file_path: join(code, 'storefront', 'warm.ts'), content: "import { build } from './search'\n\n// Runs once, before the first request.\nexport const index = await build()\n" })]
   if (/start/i.test(text)) return [use('mcp__phone__start_session', { title: 'Write the search tests', prompt: 'Talk through the tests that the search index needs. Look at src/search.ts and list every case that has no test yet.' })]

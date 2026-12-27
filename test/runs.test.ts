@@ -202,6 +202,17 @@ test('a question gets the chosen answer', async () => {
   assert.ok(JSON.stringify(asked.at(-1)).includes('=\\"Blue\\"'))
 })
 
+test('a skipped question tells Claude that there is no preference', async () => {
+  const id = await newChat()
+  await send(id, 'do: ask')
+  const ask = await askOf(id)
+  runs.answer(id, ask.id, 'allow', '', { 'Which color?': '[No preference]' })
+  await ended(id)
+  const said = JSON.stringify(asked.at(-1))
+  assert.ok(!/=\\"(Red|Blue)/.test(said))
+  assert.ok(/No preference|not answer|skipped/i.test(said))
+})
+
 test('a chat in plan mode stays there until its plan is approved', async () => {
   const id = await newChat(cwd, 'plan')
   await send(id, 'do: plan')

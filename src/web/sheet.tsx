@@ -57,7 +57,7 @@ export function AskSheet({ chat, folder, ask, left }: { chat: string; folder: st
   if (ask.kind === 'question') return (
     <Sheet titleId="ask-title" onClose={() => setShown(false)}>
       <Choices questions={ask.questions} draft={draft} onDraft={setDraft} isLocked={!isReady} isBusy={busy !== undefined} error={error} titleId="ask-title"
-        about={left > 0 ? `${left} more after this` : undefined} corner={hide} onSend={answers => void answer('allow', answers)} onSkip={() => void answer('deny')} />
+        about={left > 0 ? `${left} more after this` : undefined} corner={hide} onSend={answers => void answer('allow', Object.fromEntries(ask.questions.map((q, i) => [q.question, answers[i]!])))} />
     </Sheet>
   )
   const isPlan = ask.kind === 'plan'

@@ -4,13 +4,18 @@ import type { Question } from '../shared/types'
 import { Icon, PEN, TICK } from './ui'
 
 // What was chosen so far. Kept outside, so hiding the sheet loses nothing.
-export type Draft = { step: number; picked: string[][]; own: string[] }
-export const newDraft = (questions: Question[]): Draft => ({ step: 0, picked: questions.map(() => []), own: questions.map(() => '') })
+export type Draft = { step: number; picked: string[][]; own: string[]; skipped: boolean[] }
+export const newDraft = (questions: Question[]): Draft => ({ step: 0, picked: questions.map(() => []), own: questions.map(() => ''), skipped: questions.map(() => false) })
 
+// What Claude Code itself says for a question that was passed over.
+export const NO_ANSWER = '[No preference]'
 const answerTo = (draft: Draft, i: number) => [...draft.picked[i]!, draft.own[i]!.trim()].filter(Boolean).join(', ')
+const RECOMMENDED = /\s*\(recommended\)\s*$/i
 
-// One question at a time. Where one choice is the answer, tapping it is enough.
-export function Choices({ questions, draft, onDraft, isLocked, isBusy, error, titleId, about, corner, onSend, onSkip }: {
+// One question at a time, the way the Claude app on the PC asks them. A tap answers
+// and goes on, the arrows lead to any question, and each can be skipped. Of several,
+// the last one waits for Send all.
+export function Choices({ questions, draft, onDraft, isLocked, isBusy, error, titleId, about, corner, keys, onSend }: {
   questions: Question[]
   draft: Draft
   onDraft: (draft: Draft) => void
@@ -20,14 +25,16 @@ export function Choices({ questions, draft, onDraft, isLocked, isBusy, error, ti
   titleId?: string
   about?: string
   corner?: ComponentChildren
-  onSend: (answers: Record<string, string>) => void
-  onSkip?: () => void
+  // How Claude marked the options, if not by letters.
+  keys?: string[][]
+  onSend: (answers: string[]) => void
 }) {
   const { step } = draft
   const q = questions[step]!
   const picked = draft.picked[step]!
   const own = draft.own[step]!
   const isLast = step === questions.length - 1
+  const isOne = questions.length === 1
   const list = useRef<HTMLDivElement>(null)
   const seen = useRef({ step, isBack: false })
   if (seen.current.step !== step) seen.current = { step, isBack: step < seen.current.step }
@@ -41,34 +48,38 @@ export function Choices({ questions, draft, onDraft, isLocked, isBusy, error, ti
   }, [step])
   const isOff = isLocked || isBusy || isFresh
 
-  const go = (next: Draft) => {
-    const open = questions.findIndex((_, i) => !answerTo(next, i))
-    if (!isLast) onDraft({ ...next, step: step + 1 })
-    else if (open !== -1) onDraft({ ...next, step: open })
-    else {
-      onDraft(next)
-      onSend(Object.fromEntries(questions.map((each, i) => [each.question, answerTo(next, i)])))
-    }
-  }
-  const change = (labels: string[], text: string): Draft => ({
-    ...draft,
+  const turnTo = (to: number) => onDraft({ ...draft, step: to })
+  const change = (labels: string[], text: string, isSkipped = false): Draft => ({
+    step,
     picked: draft.picked.map((p, i) => (i === step ? labels : p)),
     own: draft.own.map((t, i) => (i === step ? text : t)),
+    skipped: draft.skipped.map((s, i) => (i === step ? isSkipped : s)),
   })
+  const go = (next: Draft) => {
+    if (!isLast) return onDraft({ ...next, step: step + 1 })
+    onDraft(next)
+    onSend(questions.map((_, i) => answerTo(next, i) || NO_ANSWER))
+  }
+  // Of several, nothing is sent by a tap on an answer.
+  const settle = (next: Draft) => (isLast && !isOne ? onDraft(next) : go(next))
   const tap = (label: string) => {
     if (isOff) return
     if (q.multi) onDraft(change(picked.includes(label) ? picked.filter(l => l !== label) : [...picked, label], own))
-    else go(change([label], ''))
+    else settle(change([label], ''))
   }
 
   const hasAnswer = answerTo(draft, step) !== ''
+  const isReady = hasAnswer || (isLast && !isOne && draft.skipped[step]!)
+  // Where a tap goes on by itself, no button is needed.
+  const needsButton = q.multi || own.trim() !== '' || (isLast && !isOne && isReady) || isBusy
+  const canSkip = !(isLast && !isOne && isReady) && !isBusy
   return (
     <>
       <header>
         <div>
-          <p class="sub">{[questions.length > 1 && `Question ${step + 1} of ${questions.length}`, about].filter(Boolean).join(', ')}</p>
+          <p class="sub">{[q.header, about].filter(Boolean).join(', ')}</p>
           <h2 id={titleId} aria-live="polite">{q.question}</h2>
-          {q.multi && <p class="sub">Choose all that apply</p>}
+          {q.multi && <p class="sub" aria-live="polite">{picked.length > 0 ? `${picked.length + (own.trim() ? 1 : 0)} selected` : 'Choose all that apply'}</p>}
         </div>
         {corner}
       </header>
@@ -78,8 +89,8 @@ export function Choices({ questions, draft, onDraft, isLocked, isBusy, error, ti
             const isPicked = picked.includes(o.label)
             return (
               <button key={o.label} class="choice" aria-pressed={isPicked} disabled={isLocked || isBusy} onClick={() => tap(o.label)}>
-                <span class={q.multi ? 'key box' : 'key'} aria-hidden="true">{isPicked ? <Icon d={TICK} /> : q.multi ? '' : i + 1}</span>
-                <span class="choice-text">{o.label}{o.description && <span class="sub">{o.description}</span>}</span>
+                <span class={q.multi ? 'key box' : 'key'} aria-hidden="true">{isPicked ? <Icon d={TICK} /> : q.multi ? '' : (keys?.[step]?.[i] ?? String.fromCharCode(65 + i))}</span>
+                <span class="choice-text">{o.label.replace(RECOMMENDED, '')}{RECOMMENDED.test(o.label) && <span class="tag">Recommended</span>}{o.description && <span class="sub">{o.description}</span>}</span>
               </button>
             )
           })}
@@ -94,10 +105,15 @@ export function Choices({ questions, draft, onDraft, isLocked, isBusy, error, ti
       <footer>
         <p class="error" aria-live="polite">{error}</p>
         <div class="choice-foot">
-          {step > 0 && <button class="button" disabled={isBusy} onClick={() => onDraft({ ...draft, step: step - 1 })}>Back</button>}
-          {onSkip && step === 0 && <button class="button" disabled={isLocked || isBusy} onClick={onSkip}>Skip</button>}
-          {(hasAnswer || q.multi || isBusy) && <button class="button main" disabled={!hasAnswer || isOff} onClick={() => go(draft)}>{isBusy ? 'Sending' : isLast ? 'Send' : 'Next'}</button>}
+          {!isOne && <div class="pager">
+            <button aria-label="Previous question" disabled={step === 0 || isBusy} onClick={() => turnTo(step - 1)}><Icon d="m12.5 4-6 6 6 6" /></button>
+            <span class="sub"><span class="sr">Question </span>{step + 1} of {questions.length}</span>
+            <button aria-label="Next question" disabled={isLast || isBusy} onClick={() => turnTo(step + 1)}><Icon d="m7.5 4 6 6-6 6" /></button>
+          </div>}
+          {canSkip && <button class="button" disabled={isOff} onClick={() => settle(change([], '', true))}>Skip</button>}
+          {needsButton && <button class="button main" disabled={!isReady || isOff} onClick={() => go(draft)}>{isBusy ? 'Sending' : !isLast ? 'Next' : isOne ? 'Send' : 'Send all'}</button>}
         </div>
+        {isLast && !isOne && isReady && !isBusy && <p class="sr" role="status">Nothing is sent yet. Press Send all to send your answers.</p>}
       </footer>
     </>
   )
