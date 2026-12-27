@@ -30,7 +30,7 @@ const profile = (id: string, name: string) => ({ accountUuid: id, emailAddress: 
 const mcp = { 'plugin:x|1': { accessToken: 'SECRET-mcp', serverUrl: 'https://x.example' } }
 
 let asked: string[] = []
-let answer: { uuid: string; email?: string } | undefined
+let answer: { uuid: string; email?: string; orgName?: string; orgUuid?: string } | undefined
 const accounts = new Accounts(async token => (asked.push(token), answer))
 const stray = () => [...readdirSync(config), ...readdirSync(store), ...readdirSync(join(store, 'cli'))].filter(f => f.endsWith('.tmp'))
 
@@ -101,6 +101,75 @@ test('a new login is named by Anthropic, asked once', async () => {
   assert.equal(read(savedAt(eve)).oauthAccount.emailAddress, 'eve@example.com')
   assert.equal(read(join(store, 'accounts.json')).accounts[eve].email, 'eve@example.com')
   assert.equal(read(join(store, 'accounts.json')).accounts[ANN].email, 'ann@example.com')
+})
+
+const HOME = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const WORK = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+const ANN_WORK = `${ANN}.${WORK}`
+const inOrg = (org: string, name: string) => ({ ...profile(ANN, 'ann'), organizationUuid: org, organizationName: name })
+
+// Ann is in two organizations, and uses the one at home.
+function twoOrgs() {
+  write(global, { oauthAccount: inOrg(HOME, 'Home') })
+  write(savedAt(ANN), { claudeAiOauth: login('ann-old', { expiresAt: 1 }), oauthAccount: inOrg(HOME, 'Home'), savedAt: 1 })
+  write(savedAt(ANN_WORK), { claudeAiOauth: login('work'), oauthAccount: inOrg(WORK, 'Work'), savedAt: 1 })
+  answer = { uuid: ANN, email: 'ann@example.com', orgName: 'Home', orgUuid: HOME }
+}
+
+test('logins to two organizations of one account are listed and switched apart', async () => {
+  twoOrgs()
+  assert.deepEqual((await accounts.list()).map(a => [a.id, a.name, a.state]), [
+    [ANN, 'ann@example.com (Home)', 'current'],
+    [ANN_WORK, 'ann@example.com (Work)', 'saved'],
+    [BOB, 'bob@example.com', 'saved'],
+  ])
+  await accounts.switchTo(ANN_WORK)
+  assert.equal(read(credentials).claudeAiOauth.refreshToken, 'SECRET-r-work')
+  assert.equal(read(global).oauthAccount.organizationUuid, WORK)
+  assert.equal(read(savedAt(ANN)).claudeAiOauth.refreshToken, 'SECRET-r-ann-new')
+  assert.equal((await accounts.list())[0]!.id, ANN_WORK)
+  await accounts.switchTo(ANN)
+  assert.equal(read(credentials).claudeAiOauth.refreshToken, 'SECRET-r-ann-new')
+  assert.equal(read(savedAt(ANN_WORK)).claudeAiOauth.refreshToken, 'SECRET-r-work')
+})
+
+test("a renewed login never takes another organization's place", async () => {
+  twoOrgs()
+  write(credentials, { claudeAiOauth: login('work-renewed', { accountUuid: ANN }) })
+  // Even where the profile beside it still names the other one.
+  answer = { uuid: ANN, email: 'ann@example.com', orgName: 'Work', orgUuid: WORK }
+  await accounts.switchTo(BOB)
+  assert.equal(read(savedAt(ANN)).claudeAiOauth.refreshToken, 'SECRET-r-ann-old')
+  const work = read(savedAt(ANN_WORK))
+  assert.deepEqual([work.claudeAiOauth.refreshToken, work.oauthAccount.organizationUuid], ['SECRET-r-work-renewed', WORK])
+})
+
+test('a second organization is saved beside the first', async () => {
+  twoOrgs()
+  rmSync(savedAt(ANN_WORK))
+  write(global, { oauthAccount: inOrg(WORK, 'Work') })
+  write(credentials, { claudeAiOauth: login('work-first', { accountUuid: ANN }) })
+  answer = { uuid: ANN, email: 'ann@example.com', orgName: 'Work', orgUuid: WORK }
+  await accounts.switchTo(ANN)
+  assert.equal(read(credentials).claudeAiOauth.refreshToken, 'SECRET-r-ann-old')
+  assert.equal(read(savedAt(ANN_WORK)).claudeAiOauth.refreshToken, 'SECRET-r-work-first')
+  assert.equal(read(join(store, 'accounts.json')).accounts[ANN_WORK].orgName, 'Work')
+})
+
+test('offline, a guess keeps what it replaces, and an unknown one is kept apart', async () => {
+  twoOrgs()
+  answer = undefined
+  // One that has not heard from Anthropic yet.
+  const offline = new Accounts(async () => undefined)
+  await offline.switchTo(BOB)
+  assert.equal(read(savedAt(ANN)).claudeAiOauth.refreshToken, 'SECRET-r-ann-new')
+  assert.equal(read(join(store, 'replaced', `${ANN}.json`)).claudeAiOauth.refreshToken, 'SECRET-r-ann-old')
+  // The profile is Bob's, so nothing says which of Ann's this is.
+  write(credentials, { claudeAiOauth: login('ann-lost', { accountUuid: ANN }) })
+  await offline.switchTo(BOB)
+  assert.equal(read(savedAt(ANN)).claudeAiOauth.refreshToken, 'SECRET-r-ann-new')
+  const kept = readdirSync(join(store, 'cli')).filter(f => f.startsWith('unidentified-'))
+  assert.deepEqual(kept.map(f => read(join(store, 'cli', f)).claudeAiOauth.refreshToken), ['SECRET-r-ann-lost'])
 })
 
 test('when a file cannot be read, nothing changes', async () => {
