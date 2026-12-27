@@ -29,8 +29,9 @@ await build({
 })
 cpSync('src/web/static', `${out}/web`, { recursive: true })
 writeFileSync(`${out}/web/index.html`, readFileSync('src/web/static/index.html', 'utf8').replace('<!--logo-->', () => logoSvg()))
-// iOS and Android cut the corners of the full ones themselves.
-for (const [name, pixels, isFull] of [['icon-180', 180, true], ['icon-192', 192, false], ['icon-512', 512, false], ['icon-full', 512, true]]) writeFileSync(`${out}/web/${name}.png`, icon(pixels, isFull))
+// iOS only cuts the corners. Android's start screen leaves a circle two thirds as
+// wide as the icon; how much smaller is also in the splash's width, see style.css.
+for (const [name, pixels, smaller] of [['icon-180', 180, 1.14], ['icon-192', 192], ['icon-512', 512], ['icon-full', 512, 1.4]]) writeFileSync(`${out}/web/${name}.png`, icon(pixels, smaller))
 writeFileSync(`${out}/web/icon-badge.png`, badge(96))
 writeFileSync(`${out}/web/icon.svg`, iconSvg())
 

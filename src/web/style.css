@@ -115,6 +115,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   html:has(.asking) { background: var(--accent); }
   html:has(.sheet[open]) { background: var(--raised); }
   html:has(.viewer[open]) { background: #000; }
+  html:has(#splash:not(.leaving)) { background: #d06c48; }
 }
 
 /* Screens */
@@ -514,31 +515,31 @@ a.about:active { background: var(--soft); }
 .about img { width: 44px; }
 .about svg { color: var(--muted); }
 
-/* The first screen: a bubble pops up, its spark opens ray by ray. */
-@keyframes pop { from { transform: scale(0); } 60% { transform: scale(1.06); } }
-@keyframes turn { from { transform: rotate(-70deg); } }
-@keyframes lift { from { opacity: 0; transform: translateY(12px); } }
-#splash { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding-bottom: 6vh; background: var(--bg); }
-#splash > svg { width: 104px; stroke: none; animation: pop .5s var(--ease) both; }
-#splash .bubble, #splash .spark { transform-box: view-box; stroke-width: 0; }
-#splash .bubble { transform-origin: 128px 436px; animation: pop .5s .14s var(--ease) both; }
-#splash .bubble path { stroke-width: 24; }
-#splash .spark { transform-origin: 256px 238px; animation: turn 1s .32s var(--ease) both; }
-#splash .spark > * { transform-box: view-box; transform-origin: 256px 238px; animation: pop .42s var(--ease) both; }
-#splash > b { font: 500 34px/1.1 var(--serif); letter-spacing: -.015em; animation: lift .5s .5s var(--ease) both; }
-#splash > p { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 40px); color: var(--muted); font-size: 14px; animation: lift .5s .75s var(--ease) both; }
-#splash > p span { color: var(--accent); font-weight: 600; }
+/* The first screen. Android shows a still picture before it: the maskable icon, 288
+   wide, in the middle of the glass, on the manifest's background color. This begins
+   as the same picture, so that the still one seems to come alive. */
+@keyframes nod { 30% { transform: rotate(-7deg) scale(1.05); } 62% { transform: rotate(3deg) scale(.99); } }
+@keyframes spin { to { transform: rotate(1turn); } }
+@keyframes blink { 38% { transform: scale(.3); } 72% { transform: scale(1.14); } }
+@keyframes lift { from { opacity: 0; transform: translateY(14px); } }
+#splash { position: fixed; inset: 0; z-index: 9; background: #d06c48; color: #fdf6ec; text-align: center; }
+/* Where the page reaches the lower edge, only the bar at the top moves its middle. */
+#splash > * { --up: min(env(safe-area-inset-bottom, 0px) * 99, var(--bars, 0px) / 2); position: absolute; margin: 0; }
+#splash > svg { left: calc(50% - 144px / 1.4); top: calc(50% - 144px / 1.4 - var(--up)); width: calc(288px / 1.4); stroke: none; transform-origin: 25% 85%; animation: nod .9s .06s ease-in-out; }
+#splash .spark { transform-box: view-box; transform-origin: 256px 238px; animation: spin 1.15s .06s var(--ease); }
+#splash .spark > path { transform-box: view-box; transform-origin: 256px 238px; animation: blink .75s ease-in-out; }
+#splash > b { left: 0; right: 0; top: calc(50% + 104px - var(--up)); font: 500 36px/1.1 var(--serif); letter-spacing: -.015em; animation: lift .5s .3s var(--ease) both; }
+#splash > p { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 40px); font-size: 16px; font-weight: 600; animation: lift .5s .5s var(--ease) both; }
 #splash.leaving { opacity: 0; pointer-events: none; transition: opacity .3s; }
 #splash.leaving > svg { scale: 1.12; transition: scale .3s var(--ease); }
-#splash .spark > :nth-child(1) { animation-delay: 0.340s; }
-#splash .spark > :nth-child(2) { animation-delay: 0.385s; }
-#splash .spark > :nth-child(3) { animation-delay: 0.430s; }
-#splash .spark > :nth-child(4) { animation-delay: 0.475s; }
-#splash .spark > :nth-child(5) { animation-delay: 0.520s; }
-#splash .spark > :nth-child(6) { animation-delay: 0.565s; }
-#splash .spark > :nth-child(7) { animation-delay: 0.610s; }
-#splash .spark > :nth-child(8) { animation-delay: 0.655s; }
-#splash .spark > :nth-child(9) { animation-delay: 0.700s; }
+#splash .spark > :nth-child(2) { animation-delay: 0.06s; }
+#splash .spark > :nth-child(3) { animation-delay: 0.10s; }
+#splash .spark > :nth-child(4) { animation-delay: 0.14s; }
+#splash .spark > :nth-child(5) { animation-delay: 0.18s; }
+#splash .spark > :nth-child(6) { animation-delay: 0.22s; }
+#splash .spark > :nth-child(7) { animation-delay: 0.26s; }
+#splash .spark > :nth-child(8) { animation-delay: 0.30s; }
+#splash .spark > :nth-child(9) { animation-delay: 0.34s; }
 
 /* Pairing */
 .pair { max-width: 420px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 72px) var(--edge) 24px; animation: arrive .3s var(--ease); }

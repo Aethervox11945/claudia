@@ -1,12 +1,14 @@
 import { isCalm } from './native'
+import { applyLook } from './theme'
 
 // The page starts with it, see index.html. The app loads behind it meanwhile.
-const ENOUGH = 1500
+const ENOUGH = 1450
 
 export function endSplash() {
   const splash = document.getElementById('splash')
   if (!splash) return
   const leave = () => {
+    applyLook()
     splash.classList.add('leaving')
     setTimeout(() => splash.remove(), isCalm() ? 0 : 320)
   }

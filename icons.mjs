@@ -55,10 +55,10 @@ function parts() {
   return { rays, shape, dot: `<circle cx="${MIDDLE[0]}" cy="${MIDDLE[1]}" r="${THICK}"/>` }
 }
 const OPEN = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="${hex(CLAY)}"/>`
-// The first screen draws it bit by bit: each part can move by itself.
+// For the first screen: without the square behind it, and in parts that can move.
 export function logoSvg() {
   const { rays, shape, dot } = parts()
-  return `${OPEN}${shape.replace('<g ', '<g class="bubble" ')}<g class="spark" fill="${hex(CLAY)}">${dot}${rays.map(d => `<path d="${d}"/>`).join('')}</g></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">${shape}<g class="spark" fill="${hex(CLAY)}">${dot}${rays.map(d => `<path d="${d}"/>`).join('')}</g></svg>`
 }
 export function iconSvg() {
   const { rays, shape, dot } = parts()
@@ -101,11 +101,11 @@ export const badge = size => png(size, size, (column, row) => {
   return [255, 255, 255, Math.round(255 * Math.min(1, Math.max(0, 0.5 - Math.max(bubble(x, y), -spark(x, y)) / unit)))]
 })
 
-// `isFull` fills the corners too, for systems that cut their own shape. They may
-// cut a fifth away on each side, so there everything is a little smaller.
-export function icon(size, isFull) {
+// With `smaller` the corners are filled too, for systems that cut their own shape,
+// and the drawing is that many times smaller, to stay clear of the cut.
+export function icon(size, smaller) {
   const unit = 512 / size
-  const scale = isFull ? 1.14 : 1
+  const scale = smaller ?? 1
   const cover = d => Math.min(1, Math.max(0, 0.5 - d / unit))
 
   return png(size, size, (column, row) => {
@@ -113,6 +113,6 @@ export function icon(size, isFull) {
     const y = (row + 0.5) * unit
     const [ix, iy] = [256 + (x - 256) * scale, 256 + (y - 256) * scale]
     const cream = cover(Math.max(bubble(ix, iy), -spark(ix, iy)) / scale)
-    return [...CLAY.map((c, i) => Math.round(c + (CREAM[i] - c) * cream)), isFull ? 255 : Math.round(255 * cover(box(x, y, 0, 0, 512, 512, 116)))]
+    return [...CLAY.map((c, i) => Math.round(c + (CREAM[i] - c) * cream)), smaller ? 255 : Math.round(255 * cover(box(x, y, 0, 0, 512, 512, 116)))]
   })
 }
