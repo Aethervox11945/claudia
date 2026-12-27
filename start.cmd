@@ -21,6 +21,11 @@ if errorlevel 1 (
   echo   Installing what it needs. This can take a few minutes the first time.
   echo   Phones you have paired stay paired.
   echo.
+  rem What an older one is using can't be replaced.
+  if exist node_modules (
+    node older.mjs
+    if errorlevel 1 goto failed
+  )
   call npm install --no-audit --no-fund
   if errorlevel 1 (
     echo.
@@ -32,6 +37,10 @@ if errorlevel 1 (
 )
 
 node build.mjs >nul
+if errorlevel 1 goto failed
+
+rem Only now: had something gone wrong before, the older one would still run.
+node older.mjs
 if errorlevel 1 goto failed
 
 node dist\server.mjs %*

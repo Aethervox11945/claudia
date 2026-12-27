@@ -1,3 +1,4 @@
+import { watch } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -137,6 +138,13 @@ process.on('SIGINT', quit)
 process.on('SIGTERM', quit)
 // The window was closed.
 process.on('SIGHUP', quit)
+// A newer one takes over, see older.mjs. Windows has no gentler signal for it.
+try {
+  const note = `.claudia-stop-${process.pid}`
+  watch(join(webDir, '..', '..', 'node_modules'), (_, name) => { if (name === note) quit() }).on('error', () => undefined)
+} catch {
+  // Then it is ended from outside.
+}
 if (process.stdin.isTTY) {
   process.stdin.setRawMode(true)
   process.stdin.on('data', key => {

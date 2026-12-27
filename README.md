@@ -39,6 +39,8 @@ Keep the window open while you use your phone, and the PC awake. It says which p
 
 You can pair as many devices as you like. From one that is paired already, use **Pair another device** under **Settings**.
 
+Only one runs at a time: starting `start.cmd` again closes the older one and its window. If Claude is just answering your phone, the new one waits for that, or press Enter in it to stop the answer and go on.
+
 To restart, for example after an update, run `restart.cmd`. It also works from a chat on your phone: ask Claude to run it. It first checks that the new version starts, waits until all running answers are finished, and then opens a new window on the PC. Your phone stays paired.
 
 ## Security
@@ -63,7 +65,7 @@ Claudia keeps its own files in `claudia` inside your Claude folder, usually `C:\
 | You see | Do this |
 |---|---|
 | Tailscale isn't installed, running or connected | Open Tailscale on the PC and sign in. Claudia connects by itself. |
-| Port 4517 is taken | Claudia is already running in another window. Or start it with `start.cmd --port 4600`. |
+| Port 4517 is taken | Another program uses it, or a Claudia that was started from a command prompt: close that one. Or start it with `start.cmd --port 4600`. |
 | Claude Code isn't signed in | Add a CLI account in Claude Account Switcher. |
 | The phone can't reach the PC | Check that the PC is awake, and that Tailscale is on, on both. |
 
